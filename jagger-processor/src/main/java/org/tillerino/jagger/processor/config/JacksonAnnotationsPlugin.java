@@ -53,10 +53,10 @@ public class JacksonAnnotationsPlugin implements JaggerPlugin {
                 ann -> Optional.of(new References.Config(
                         ann.method("property", false).map(AnnotationValueWrapper::asString),
                         ann.method("generator", false)
-                                .map(AnnotationValueWrapper::asTypeMirror)
+                                .map(AnnotationValueWrapper::asType)
                                 .orElseThrow(Exceptions::unexpected),
-                        ann.method("resolver", false).map(AnnotationValueWrapper::asTypeMirror),
-                        ann.method("scope", false).map(AnnotationValueWrapper::asTypeMirror))));
+                        ann.method("resolver", false).map(AnnotationValueWrapper::asType),
+                        ann.method("scope", false).map(AnnotationValueWrapper::asType))));
 
         ctx.configProperties.addConfigAnnotation(
                 PropertyOrder.PROPERTY_ORDER,

@@ -1,22 +1,17 @@
 package org.tillerino.jagger.processor.features;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.PackageElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerContext;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationValueWrapper;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 
 public record Polymorphism(String discriminator, JsonTypeInfoId id, List<Child> children) {
     public static Optional<Polymorphism> of(TypeElement type, JaggerContext ctx) {
@@ -42,14 +37,18 @@ public record Polymorphism(String discriminator, JsonTypeInfoId id, List<Child> 
                 .map(subTypes -> subTypes.stream()
                         .map(AnnotationValueWrapper::asAnnotation)
                         .map(subTypeAnnotation -> {
-                            TypeMirror subType = subTypeAnnotation
+                            EhType subType = subTypeAnnotation
                                     .method("value", false)
                                     .orElseThrow()
-                                    .asTypeMirror();
+                                    .asType();
                             Optional<String> nameFromTypeAnnotation =
                                     subTypeAnnotation.method("name", false).map(AnnotationValueWrapper::asString);
                             String name = name(
-                                    use, ctx.elements.getTypeElement(subType.toString()), type, nameFromTypeAnnotation);
+                                    use,
+                                    ctx.elements.getTypeElement(
+                                            subType.typeMirror().toString()),
+                                    type,
+                                    nameFromTypeAnnotation);
                             return new Child(subType, name);
                         })
                         .toList())
@@ -60,7 +59,8 @@ public record Polymorphism(String discriminator, JsonTypeInfoId id, List<Child> 
                     }
                     return type.getPermittedSubclasses().stream()
                             .map(e -> new Child(
-                                    e, name(use, ctx.elements.getTypeElement(e.toString()), type, Optional.empty())))
+                                    EhType.from(e, ctx),
+                                    name(use, ctx.elements.getTypeElement(e.toString()), type, Optional.empty())))
                             .toList();
                 });
 
@@ -118,58 +118,35 @@ public record Polymorphism(String discriminator, JsonTypeInfoId id, List<Child> 
         }
     }
 
-    public static boolean isSomeChild(TypeMirror type, JaggerContext ctx) {
-        // this test is pretty half-assed, but false-positives only produce a bit of extra code
-        for (TypeMirror directSupertype : ctx.types.directSupertypes(type)) {
-            // care: annotations not on type, only on element
-            if (directSupertype instanceof DeclaredType d
-                            && ctx.annotations
-                                    .findAnnotation(d.asElement(), "com.fasterxml.jackson.annotation.JsonTypeInfo")
-                                    .isPresent()
-                    || isSomeChild(directSupertype, ctx)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public record Child(TypeMirror type, String name) {}
-
-    public static List<DeclaredType> directSupertypes(TypeMirror type, JaggerContext ctx) {
-        Map<TypeVar, TypeMirror> typeBindings =
-                type instanceof DeclaredType declaredType ? ctx.generics.recordTypeBindings(declaredType) : Map.of();
-        return ctx.types.directSupertypes(type).stream()
-                .flatMap(t -> t instanceof DeclaredType dt && !t.toString().equals("java.lang.Object")
-                        ? Stream.of((DeclaredType) ctx.generics.applyTypeBindings(dt, typeBindings))
-                        : Stream.empty())
-                .toList();
-    }
+    public record Child(EhType type, String name) {}
 
     public interface DeclaredTypeVisitor<T> {
-        T visit(DeclaredType type);
+        T visit(DeclaredEhType type);
     }
 
     /** @param visitor once this returns a non-empty, the search is aborted, and the result returned */
-    public static <T> Optional<T> typeHierarchyBfs(
-            TypeMirror type, JaggerContext ctx, DeclaredTypeVisitor<Optional<T>> visitor) {
-        // TypeMirror does not implement equals, so we can't use a Set and must use ctx.types.isSameType
-        List<TypeMirror> visitedOrQueued = new ArrayList<>();
-        visitedOrQueued.add(type);
-        for (int head = 0; head < visitedOrQueued.size(); head++) {
-            TypeMirror current = visitedOrQueued.get(head);
-            if (!(current instanceof DeclaredType dt)) {
+    public static <T> Optional<T> typeHierarchyBfs(EhType type, DeclaredTypeVisitor<Optional<T>> visitor) {
+        Set<EhType> seen = new LinkedHashSet<>();
+        Deque<EhType> queue = new ArrayDeque<>();
+        seen.add(type);
+        queue.add(type);
+
+        while (!queue.isEmpty()) {
+            EhType current = queue.pop();
+            if (!(current instanceof DeclaredEhType dt)) {
                 continue;
             }
             Optional<T> result = visitor.visit(dt);
             if (result.isPresent()) {
                 return result;
             }
-            for (TypeMirror supertype : directSupertypes(dt, ctx)) {
-                if (visitedOrQueued.stream().noneMatch(v -> ctx.types.isSameType(v, supertype))) {
-                    visitedOrQueued.add(supertype);
+            for (DeclaredEhType supertype : dt.superTypes()) {
+                if (seen.add(supertype)) {
+                    queue.add(supertype);
                 }
             }
         }
+
         return Optional.empty();
     }
 

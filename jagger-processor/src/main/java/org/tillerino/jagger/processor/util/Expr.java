@@ -4,10 +4,9 @@ import static org.tillerino.jagger.processor.util.Code.c;
 
 import java.util.List;
 import java.util.function.Function;
-import javax.lang.model.type.TypeMirror;
 
 public interface Expr extends Code {
-    TypeMirror type();
+    EhType type();
 
     @Override
     Expr subst(Expr needle, Expr replacement);
@@ -16,26 +15,26 @@ public interface Expr extends Code {
         return false;
     }
 
-    default Expr field(TypeMirror fieldType, String fieldName) {
+    default Expr field(EhType fieldType, String fieldName) {
         return e(fieldType, "$C.$L", this, fieldName);
     }
 
-    default Expr call(TypeMirror returnType, String methodName) {
+    default Expr call(EhType returnType, String methodName) {
         return e(returnType, "$C.$L()", this, methodName);
     }
 
-    default Expr call(TypeMirror returnType, String methodName, List<Expr> arguments) {
+    default Expr call(EhType returnType, String methodName, List<Expr> arguments) {
         return e(returnType, "$C.$L($C)", this, methodName, Code.join(arguments, ", "));
     }
 
-    static Expr e(TypeMirror type, String format, Object... args) {
+    static Expr e(EhType type, String format, Object... args) {
         return e(type, c(format, args));
     }
 
-    static Expr e(TypeMirror type, Code nested) {
+    static Expr e(EhType type, Code nested) {
         return new Expr() {
             @Override
-            public TypeMirror type() {
+            public EhType type() {
                 return type;
             }
 
@@ -55,7 +54,7 @@ public interface Expr extends Code {
         };
     }
 
-    record TypedVariable(TypeMirror type, String name) implements AnyVariable {
+    record TypedVariable(EhType type, String name) implements AnyVariable {
         @Override
         public Expr subst(Expr needle, Expr replacement) {
             return needle instanceof AnyVariable v && v.variableName().equals(name) ? replacement : this;
@@ -87,7 +86,7 @@ public interface Expr extends Code {
         }
 
         @Override
-        public TypeMirror type() {
+        public EhType type() {
             return wrapped.type();
         }
 

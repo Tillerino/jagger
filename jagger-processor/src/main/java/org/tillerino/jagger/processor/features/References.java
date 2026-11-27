@@ -5,11 +5,8 @@ import static org.tillerino.jagger.processor.util.Expr.e;
 
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.AnyConfig;
@@ -18,9 +15,10 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.config.ConfigProperty.InstantiatedProperty;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.config.ConfigProperty.PropagationKind;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Accessor.ReadAccessor;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
@@ -53,15 +51,16 @@ public class References {
         if (config == null) {
             return Optional.empty();
         }
-        if (!(config.generator instanceof DeclaredType dt)) {
+        if (!(config.generator instanceof DeclaredEhType dt)) {
             throw Exceptions.unexpected();
         }
-        Map<TypeVar, TypeMirror> generatorTypeBindings = ctx.generics.recordTypeBindingsFor(
-                dt, ctx.elements.getTypeElement("com.fasterxml.jackson.annotation.ObjectIdGenerator"));
-        if (generatorTypeBindings == null || generatorTypeBindings.isEmpty()) {
+        DeclaredEhType generatorTypeBindings =
+                dt.fromHierarchy(ctx.elements.getTypeElement("com.fasterxml.jackson.annotation.ObjectIdGenerator"));
+        if (generatorTypeBindings == null
+                || generatorTypeBindings.typeArguments().isEmpty()) {
             throw Exceptions.unexpected();
         }
-        TypeMirror idType = generatorTypeBindings.values().iterator().next();
+        EhType idType = generatorTypeBindings.typeArguments().get(0);
         InstantiatedVariable context = contextVariable.orElseThrow(() -> new ContextedRuntimeException(
                 "Need context to use references. Declare a SerializerContext or DeserializerContext parameter."));
 
@@ -69,11 +68,13 @@ public class References {
                 config.property.orElse("@id"),
                 config.generator,
                 idType,
-                config.resolver.orElseGet(() -> ctx.elements
-                        .getTypeElement("com.fasterxml.jackson.annotation.SimpleObjectIdResolver")
-                        .asType()),
-                config.resolver.orElseGet(
-                        () -> ctx.elements.getTypeElement("java.lang.Object").asType()),
+                config.resolver.orElseGet(() -> EhType.from(
+                        ctx.elements
+                                .getTypeElement("com.fasterxml.jackson.annotation.SimpleObjectIdResolver")
+                                .asType(),
+                        ctx)),
+                config.resolver.orElseGet(() -> EhType.from(
+                        ctx.elements.getTypeElement("java.lang.Object").asType(), ctx)),
                 context));
     }
 
@@ -81,32 +82,24 @@ public class References {
         return anyConfig.resolveProperty(REFERENCES).value() != null;
     }
 
-    public boolean isConfigured(TypeMirror type) {
-        if (type instanceof DeclaredType dt && dt.asElement() != null) {
-            return isConfigured(AnyConfig.create(dt.asElement(), LocationKind.DTO, ctx));
+    public boolean isConfigured(EhType type) {
+        if (type instanceof DeclaredEhType dt) {
+            return isConfigured(AnyConfig.create(dt.element(), LocationKind.DTO, ctx));
         }
         return false;
     }
 
-    public static ContextedRuntimeException converterConflict(TypeMirror type) {
+    public static ContextedRuntimeException converterConflict(EhType type) {
         return new ContextedRuntimeException(
                         "Combining references (e.g. @JsonIdentityInfo) with converters is not supported")
                 .addContextValue("type", type);
     }
 
     public record Config(
-            Optional<String> property,
-            TypeMirror generator,
-            Optional<TypeMirror> resolver,
-            Optional<TypeMirror> scope) {}
+            Optional<String> property, EhType generator, Optional<EhType> resolver, Optional<EhType> scope) {}
 
     public record Setup(
-            String externalName,
-            TypeMirror generator,
-            TypeMirror idType,
-            TypeMirror resolver,
-            TypeMirror scope,
-            Expr context) {
+            String externalName, EhType generator, EhType idType, EhType resolver, EhType scope, Expr context) {
         public Code bindItem(Code idVar, Code objectVar) {
             return c(
                     "$C.bindItem($T.class, $T.class, $T::new, $C, $C)",
@@ -148,7 +141,10 @@ public class References {
         }
 
         public boolean isPropertyBased() {
-            return generator.toString().equals("com.fasterxml.jackson.annotation.ObjectIdGenerators.PropertyGenerator");
+            return generator
+                    .typeMirror()
+                    .toString()
+                    .equals("com.fasterxml.jackson.annotation.ObjectIdGenerators.PropertyGenerator");
         }
 
         /**
@@ -165,7 +161,7 @@ public class References {
                     .toList();
         }
 
-        public TypeMirror finalIdType(TypeMirror type, JaggerContext ctx) {
+        public EhType finalIdType(EhType type, JaggerContext ctx) {
             if (!isPropertyBased()) {
                 return idType;
             }

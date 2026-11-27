@@ -11,17 +11,16 @@ import java.util.stream.Stream;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.StringUtils;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.features.Enums.EnumValuesField;
 import org.tillerino.jagger.processor.features.Verification.ForBlueprint;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.FullyQualifiedName.FullyQualifiedClassName.TopLevelClassName;
-import org.tillerino.jagger.processor.util.PlainTypeName;
 
 /** Keeps track of the delegate readers/writers that are collected while processing a blueprint. */
 public class GeneratedClass {
@@ -51,7 +50,7 @@ public class GeneratedClass {
      */
     public Expr getOrCreateDelegateeField(JaggerBlueprint caller, JaggerBlueprint callee, boolean implAsType) {
         if (caller == callee) {
-            return new TypedVariable(caller.typeElement.asType(), "this");
+            return new TypedVariable(new DeclaredEhType(null, caller.typeElement, List.of(), ctx), "this");
         }
         String fieldName =
                 StringUtils.uncapitalize(callee.className.className()) + "$" + delegateeFields.size() + "$delegate";
@@ -64,13 +63,13 @@ public class GeneratedClass {
                 .access;
     }
 
-    public Expr getOrCreateUsedBlueprintWithTypeField(TypeMirror targetType, AnyConfig config) {
+    public Expr getOrCreateUsedBlueprintWithTypeField(EhType targetType, AnyConfig config) {
         return getOrCreateUsedBlueprintWithTypeField(targetType, blueprint, config);
     }
 
     private Expr getOrCreateUsedBlueprintWithTypeField(
-            TypeMirror targetType, JaggerBlueprint calleeBlueprint, @Nullable AnyConfig config) {
-        if (ctx.commonTypes.isAssignable(calleeBlueprint.typeElement.asType(), targetType)) {
+            EhType targetType, JaggerBlueprint calleeBlueprint, @Nullable AnyConfig config) {
+        if (EhType.from(calleeBlueprint.typeElement, ctx).isAssignableTo(targetType)) {
             return getOrCreateDelegateeField(this.blueprint, calleeBlueprint, false); // TODO probably wrong
         }
         if (config == null) {
@@ -85,9 +84,9 @@ public class GeneratedClass {
         return null;
     }
 
-    public EnumValuesField getOrCreateEnumField(TypeMirror enumType) {
+    public EnumValuesField getOrCreateEnumField(DeclaredEhType enumType) {
         return enumFields.computeIfAbsent(
-                enumType.toString(), __ -> ctx.enums.createEnumField(enumType, enumFields.size()));
+                enumType.typeMirror().toString(), __ -> ctx.enums.createEnumField(enumType, enumFields.size()));
     }
 
     public void buildFields(Map<JaggerBlueprint, GeneratedClass> others) {
@@ -101,8 +100,8 @@ public class GeneratedClass {
         requiredFields.values().forEach(value -> value.writeField(typeBuilder));
     }
 
-    public Expr requiredField(TypeMirror type) {
-        String name = StringUtils.uncapitalize(PlainTypeName.of(type));
+    public Expr requiredField(EhType type) {
+        String name = StringUtils.uncapitalize(type.plainName());
         requiredFields.computeIfAbsent(name, __ -> new RequiredField(name, type));
         return e(null, "this").field(type, name);
     }
@@ -167,7 +166,7 @@ public class GeneratedClass {
                 if (other.hasNoArgConstructor) {
                     builder.initializer("new $T()", implName);
                 }
-            } else if (canInstantiate(blueprint.typeElement.asType())) {
+            } else if (canInstantiate(EhType.from(blueprint.typeElement, blueprint.ctx))) {
                 builder.initializer("new $T()", TypeName.get(blueprint.typeElement.asType()));
             }
 
@@ -176,15 +175,17 @@ public class GeneratedClass {
 
         private boolean hasInitializer(Map<JaggerBlueprint, GeneratedClass> others) {
             GeneratedClass other = others.get(blueprint);
-            return other != null ? other.hasNoArgConstructor : canInstantiate(blueprint.typeElement.asType());
+            return other != null
+                    ? other.hasNoArgConstructor
+                    : canInstantiate(EhType.from(blueprint.typeElement, blueprint.ctx));
         }
     }
 
-    private static boolean canInstantiate(TypeMirror type) {
-        if (!(type instanceof DeclaredType declaredType)) {
+    private static boolean canInstantiate(EhType type) {
+        if (!(type instanceof DeclaredEhType declaredType)) {
             return false;
         }
-        TypeElement typeElement = (TypeElement) declaredType.asElement();
+        TypeElement typeElement = declaredType.element();
         if (typeElement.getKind().isInterface() || typeElement.getModifiers().contains(Modifier.ABSTRACT)) {
             return false;
         }
@@ -195,9 +196,9 @@ public class GeneratedClass {
                                 c.getParameters().isEmpty() && !c.getModifiers().contains(Modifier.PRIVATE));
     }
 
-    public record RequiredField(String name, TypeMirror type) {
+    public record RequiredField(String name, EhType type) {
         private void writeField(TypeSpec.Builder classBuilder) {
-            FieldSpec.Builder field = FieldSpec.builder(TypeName.get(type), name, Modifier.PRIVATE, Modifier.FINAL);
+            FieldSpec.Builder field = FieldSpec.builder(type.javapoet(), name, Modifier.PRIVATE, Modifier.FINAL);
             classBuilder.addField(field.build());
         }
     }
@@ -229,7 +230,7 @@ public class GeneratedClass {
      * have been generated, we look for circles and break the circles with provider calls.
      */
     public static class PotentialProviderCall implements Expr {
-        TypeMirror type;
+        EhType type;
         String literal;
         boolean providerCall;
 
@@ -248,7 +249,7 @@ public class GeneratedClass {
         }
 
         @Override
-        public TypeMirror type() {
+        public EhType type() {
             return type;
         }
 

@@ -4,16 +4,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.lang.model.element.Modifier;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerPrototype;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 
 /** A method that is available to a prototype and knows how to obtain the instance it is called on. */
 public sealed interface PrototypeInScope {
     JaggerPrototype prototype();
 
-    default PrototypeInScope applyTypeBindings(Map<TypeVar, TypeMirror> typeBindings) {
+    default PrototypeInScope applyTypeBindings(Map<TypeVar, EhType> typeBindings) {
         JaggerPrototype prototype = prototype();
         InstantiatedMethod bound = prototype.ctx().generics.applyTypeBindings(prototype.method(), typeBindings);
         JaggerPrototype boundPrototype = prototype.withMethod(bound);

@@ -4,8 +4,6 @@ import static org.tillerino.jagger.processor.util.Expr.e;
 
 import java.util.*;
 import java.util.stream.Stream;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.annotations.JsonConfig;
 import org.tillerino.jagger.processor.GeneratedClass;
@@ -21,7 +19,9 @@ import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind.MatchingOptions;
 import org.tillerino.jagger.processor.features.Converters.ConverterPrototypeKind;
 import org.tillerino.jagger.processor.features.Generics.FunctionalInterface;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
@@ -82,7 +82,7 @@ public class Delegation {
             if (!(callee.kind() instanceof TemplatablePrototypeKind kind)) {
                 continue;
             }
-            LinkedHashMap<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
+            LinkedHashMap<TypeVar, EhType> typeBindings = new LinkedHashMap<>();
             if (!kind.matches(target, new MatchingOptions(ctx, typeBindings, callee.freeTypeVars(), false))) {
                 continue;
             }
@@ -133,7 +133,8 @@ public class Delegation {
                         additionalParameters.stream(), caller != null ? caller.parameters().stream() : Stream.of())
                 .iterator();
         for (Expr instantiatedParameter : locallyAvailable) {
-            if (ctx.commonTypes.isAssignable(instantiatedParameter.type(), targetArgument.type())) {
+            EhType type1 = instantiatedParameter.type();
+            if (type1.isAssignableTo(targetArgument.type())) {
                 return Optional.of(instantiatedParameter);
             }
         }
@@ -146,11 +147,11 @@ public class Delegation {
                 return Optional.of(delegateeInField);
             }
         }
-        if (targetArgument.type() instanceof DeclaredType t
-                && t.asElement().equals(ctx.commonTypes.classElement)
-                && !t.getTypeArguments().isEmpty()) {
-            TypeMirror typeOfClass = t.getTypeArguments().get(0);
-            if (Generics.canBeClass(typeOfClass)) {
+        if (targetArgument.type() instanceof DeclaredEhType t
+                && t.element().equals(ctx.commonTypes.classElement)
+                && !t.typeArguments().isEmpty()) {
+            EhType typeOfClass = t.typeArguments().get(0);
+            if (typeOfClass.canBeClassArg()) {
                 return Optional.of(e(null, "$T.class", typeOfClass));
             }
         }

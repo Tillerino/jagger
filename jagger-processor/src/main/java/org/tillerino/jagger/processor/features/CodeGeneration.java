@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.annotations.JsonConfig;
 import org.tillerino.jagger.processor.GeneratedClass;
@@ -20,6 +18,8 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.config.ConfigProperty.MergeFunction;
 import org.tillerino.jagger.processor.config.ConfigProperty.PropagationKind;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 
 public class CodeGeneration {
@@ -60,14 +60,14 @@ public class CodeGeneration {
             PropagationKind.all());
 
     public final JaggerContext ctx;
-    public final ConfigProperty<TypeMirror> provider;
+    public final ConfigProperty<EhType> provider;
 
     public CodeGeneration(JaggerContext ctx) {
         this.ctx = ctx;
         provider = new ConfigProperty<>(
                 "PROVIDER",
                 List.of(LocationKind.BLUEPRINT),
-                ctx.elements.getTypeElement("java.lang.Object").asType(),
+                ctx.commonTypes.object,
                 MergeFunction.notDefault(),
                 List.of());
     }
@@ -195,8 +195,9 @@ public class CodeGeneration {
                         .map(TypeParameterElement::getSimpleName)
                         .map(name -> TypeVariableName.get(name.toString()))
                         .toList())
-                .returns(ClassName.get(method.returnType()));
-        method.parameters().forEach(param -> methodBuilder.addParameter(ClassName.get(param.type()), param.name()));
+                .returns(method.returnType().javapoet());
+        method.parameters()
+                .forEach(param -> methodBuilder.addParameter(param.type().javapoet(), param.name()));
         method.element().getThrownTypes().forEach(type -> methodBuilder.addException(ClassName.get(type)));
         if (overrides) {
             methodBuilder.addAnnotation(Override.class);
@@ -224,31 +225,32 @@ public class CodeGeneration {
     }
 
     public TypeName providerType(TypeName type, AnyConfig config) {
-        DeclaredType t = resolveProviderType(config);
-        return ParameterizedTypeName.get(ClassName.get((TypeElement) t.asElement()), type);
+        EhType t = resolveProviderType(config);
+        return ParameterizedTypeName.get(ClassName.get(((DeclaredEhType) t).element()), type);
     }
 
-    private DeclaredType resolveProviderType(AnyConfig config) {
-        TypeMirror value = config.resolveProperty(provider).value();
-        if (ctx.types.isSameType(ctx.commonTypes.object, value)) {
+    private EhType resolveProviderType(AnyConfig config) {
+        EhType value = config.resolveProperty(provider).value();
+        if (ctx.commonTypes.object.equals(value)) {
             value = ctx.commonTypes.supplier;
         }
-        if (!(value instanceof DeclaredType t)) {
+        if (!(value instanceof DeclaredEhType)) {
             throw new ContextedRuntimeException("Type not allowed as provider: " + value);
         }
-        return t;
+        return value;
     }
 
     public String callProvider(String literal, AnyConfig config) {
-        DeclaredType declaredType = resolveProviderType(config);
-        if (declaredType.getTypeArguments().size() != 1) {
+        EhType providerType = resolveProviderType(config);
+        DeclaredEhType declaredType = (DeclaredEhType) providerType;
+        if (declaredType.typeArguments().size() != 1) {
             throw new ContextedRuntimeException("Provider type must have exactly one type parameter")
                     .addContextValue("type", declaredType);
         }
-        TypeMirror typeArgument = declaredType.getTypeArguments().get(0);
+        EhType typeArgument = declaredType.typeArguments().get(0);
         for (InstantiatedMethod instantiateMethod : ctx.generics.instantiateMethods(declaredType, null)) {
             if (instantiateMethod.parameters().isEmpty()
-                    && ctx.types.isSameType(instantiateMethod.returnType(), typeArgument)) {
+                    && instantiateMethod.returnType().equals(typeArgument)) {
                 return "%s.%s()".formatted(literal, instantiateMethod.name());
             }
         }

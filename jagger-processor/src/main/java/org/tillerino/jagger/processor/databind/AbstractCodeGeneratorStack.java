@@ -4,8 +4,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import java.util.Objects;
 import java.util.Optional;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.AbstractCodeGenerator;
 import org.tillerino.jagger.processor.config.AnyConfig;
@@ -13,11 +11,13 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.databind.DatabindPrototypeDetector.DatabindPrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public abstract class AbstractCodeGeneratorStack<SELF extends AbstractCodeGeneratorStack<SELF>>
         extends AbstractCodeGenerator<SELF> {
-    protected final TypeMirror type;
+    protected final EhType type;
 
     @Nullable
     protected final SELF parent;
@@ -32,27 +32,27 @@ public abstract class AbstractCodeGeneratorStack<SELF extends AbstractCodeGenera
     protected final DatabindPrototypeKind kind;
 
     // for creating the root generator
-    protected AbstractCodeGeneratorStack(CodeGeneratorContext generatorContext, TypeMirror type) {
+    protected AbstractCodeGeneratorStack(CodeGeneratorContext generatorContext, EhType type) {
         super(generatorContext); // add method parameters to variables scope
         this.type = type;
 
         this.parent = null;
         this.stackRelevantType = true;
         this.pvn = "root";
-        this.config = type instanceof DeclaredType dt && dt.asElement() != null
-                ? AnyConfig.create(dt.asElement(), ConfigProperty.LocationKind.DTO, ctx)
+        this.config = type instanceof DeclaredEhType dt
+                ? AnyConfig.create(dt.element(), ConfigProperty.LocationKind.DTO, ctx)
                         .merge(prototype.config())
                 : prototype.config();
         this.kind = (DatabindPrototypeKind) prototype.kind();
     }
 
     // for nesting generators
-    protected AbstractCodeGeneratorStack(@Nonnull SELF parent, TypeMirror type, String pvn, AnyConfig config) {
+    protected AbstractCodeGeneratorStack(@Nonnull SELF parent, EhType type, String pvn, AnyConfig config) {
         super(parent);
         this.type = type;
 
         this.parent = parent;
-        this.stackRelevantType = !parent.ctx.types.isSameType(parent.type, type);
+        this.stackRelevantType = !parent.type.equals(type);
         this.pvn = Objects.requireNonNull(pvn);
         this.config = config;
         this.kind = parent.kind;
@@ -66,8 +66,8 @@ public abstract class AbstractCodeGeneratorStack<SELF extends AbstractCodeGenera
         }
     }
 
-    boolean stackContainsType(TypeMirror type) {
-        if ((stackRelevantType || parent == null) && ctx.types.isSameType(this.type, type)) {
+    boolean stackContainsType(EhType type) {
+        if ((stackRelevantType || parent == null) && this.type.equals(type)) {
             return true;
         }
         if (parent != null) {
@@ -82,8 +82,8 @@ public abstract class AbstractCodeGeneratorStack<SELF extends AbstractCodeGenera
 
     protected Optional<InstantiatedVariable> contextParameter() {
         for (InstantiatedVariable parameter : prototype.parameters()) {
-            TypeMirror targetContextType = ((DatabindPrototypeKind) prototype.kind()).contextType();
-            if (ctx.commonTypes.isAssignable(parameter.type(), targetContextType)) {
+            EhType targetContextType = ((DatabindPrototypeKind) prototype.kind()).contextType();
+            if (parameter.type().isAssignableTo(targetContextType)) {
                 return Optional.of(parameter);
             }
         }

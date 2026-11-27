@@ -4,10 +4,9 @@ import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
 import javax.lang.model.element.Element;
-import javax.lang.model.type.TypeMirror;
 
 public sealed interface Accessor {
-    TypeMirror type();
+    EhType type();
 
     Element element();
 
@@ -31,7 +30,7 @@ public sealed interface Accessor {
         }
     }
 
-    record ElementAccessor(TypeMirror type, Element element, AccessorKind kind) implements ReadAccessor, WriteAccessor {
+    record ElementAccessor(EhType type, Element element, AccessorKind kind) implements ReadAccessor, WriteAccessor {
         public String name() {
             return element.getSimpleName().toString();
         }

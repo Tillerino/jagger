@@ -45,6 +45,13 @@ public interface Code {
                     }
                     deconstructed.add(s);
                 }
+                case 'T' -> {
+                    Object arg = remainingArgs.remove();
+                    if (arg instanceof EhType t) {
+                        arg = t.typeMirror();
+                    }
+                    deconstructed.add(new A(format.substring(i, j + 2), arg));
+                }
                 default -> {
                     deconstructed.add(new A(format.substring(i, j + 2), remainingArgs.remove()));
                 }

@@ -3,11 +3,11 @@ package org.tillerino.jagger.processor.databind;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.squareup.javapoet.ClassName;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.JacksonJsonParserReaderHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
@@ -70,9 +70,9 @@ public class JacksonJsonParserReaderGenerator extends AbstractReaderGenerator<Ja
     }
 
     @Override
-    protected void readPrimitive(TypeMirror type) {
+    protected void readPrimitive(EhType type) {
         String readMethod =
-                switch (type.getKind()) {
+                switch (type.kind()) {
                     case BOOLEAN -> "getBooleanValue";
                     case BYTE -> "getByteValue";
                     case SHORT -> "getShortValue";
@@ -80,8 +80,7 @@ public class JacksonJsonParserReaderGenerator extends AbstractReaderGenerator<Ja
                     case LONG -> "getLongValue";
                     case FLOAT -> "getFloatValue";
                     case DOUBLE -> "getDoubleValue";
-                    default ->
-                        throw new ContextedRuntimeException(type.getKind().toString());
+                    default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         if (lhs instanceof LHS.Return) {
             TypedVariable tmp = createVariable(type, "tmp");

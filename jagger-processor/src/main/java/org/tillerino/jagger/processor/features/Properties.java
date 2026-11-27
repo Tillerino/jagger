@@ -5,16 +5,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import javax.lang.model.element.*;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.AnyConfig;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Accessor;
 import org.tillerino.jagger.processor.util.Accessor.AccessorKind;
 import org.tillerino.jagger.processor.util.Accessor.ElementAccessor;
 import org.tillerino.jagger.processor.util.Accessor.ReadAccessor;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 
 public class Properties {
@@ -24,7 +24,7 @@ public class Properties {
         this.ctx = ctx;
     }
 
-    public List<OutputProperty> outputProperties(TypeMirror type, AnyConfig config) {
+    public List<OutputProperty> outputProperties(EhType type, AnyConfig config) {
         List<OutputProperty> properties = ctx.properties.listReadAccessors(type).entrySet().stream()
                 .map(entry -> {
                     String canonicalName = entry.getKey();
@@ -42,28 +42,27 @@ public class Properties {
         return properties.stream().sorted(orderComparator).toList();
     }
 
-    public Map<String, Accessor.ReadAccessor> listReadAccessors(TypeMirror type) {
-        if (!(type instanceof DeclaredType declaredType)) {
+    public Map<String, Accessor.ReadAccessor> listReadAccessors(EhType type) {
+        if (!(type instanceof DeclaredEhType declaredType)) {
             throw Exceptions.unexpected();
         }
 
         Map<String, Accessor.ReadAccessor> accessors = new LinkedHashMap<>();
 
-        for (DeclaredType directSupertype : Polymorphism.directSupertypes(type, ctx)) {
+        for (DeclaredEhType directSupertype : type.superTypes()) {
             accessors.putAll(listReadAccessors(directSupertype));
         }
 
-        Map<TypeVar, TypeMirror> typeBindings = ctx.generics.recordTypeBindings(declaredType);
+        Map<TypeVar, EhType> typeBindings = declaredType.typeBindings();
 
-        TypeElement typeElement = (TypeElement) declaredType.asElement();
+        TypeElement typeElement = declaredType.element();
         if (typeElement.getKind() == ElementKind.RECORD) {
             for (RecordComponentElement recordComponent : typeElement.getRecordComponents()) {
+                EhType t = EhType.from(recordComponent.asType(), ctx);
                 accessors.put(
                         recordComponent.getSimpleName().toString(),
                         new ElementAccessor(
-                                ctx.generics.applyTypeBindings(recordComponent.asType(), typeBindings),
-                                recordComponent.getAccessor(),
-                                AccessorKind.GETTER));
+                                t.applyTypeBindings(typeBindings), recordComponent.getAccessor(), AccessorKind.GETTER));
             }
         }
 
@@ -73,7 +72,8 @@ public class Properties {
                     || !field.getModifiers().contains(Modifier.PUBLIC)) {
                 continue;
             }
-            TypeMirror fieldType = ctx.generics.applyTypeBindings(field.asType(), typeBindings);
+            EhType t = EhType.from(field.asType(), ctx);
+            EhType fieldType = t.applyTypeBindings(typeBindings);
             accessors.put(field.getSimpleName().toString(), new ElementAccessor(fieldType, field, AccessorKind.FIELD));
         }
 
@@ -81,49 +81,47 @@ public class Properties {
             if (isGetter(method)) {
                 String propertyName =
                         getPropertyNameFromGetter(method.getSimpleName().toString());
+                EhType t = EhType.from(method.getReturnType(), ctx);
                 accessors.put(
                         propertyName,
                         new Accessor.ElementAccessor(
-                                ctx.generics.applyTypeBindings(method.getReturnType(), typeBindings),
-                                method,
-                                Accessor.AccessorKind.GETTER));
+                                t.applyTypeBindings(typeBindings), method, Accessor.AccessorKind.GETTER));
             }
         }
 
         return accessors;
     }
 
-    public Map<String, Accessor.WriteAccessor> listWriteAccessors(TypeMirror type) {
-        if (!(type instanceof DeclaredType declaredType)) {
+    public Map<String, Accessor.WriteAccessor> listWriteAccessors(EhType type) {
+        if (!(type instanceof DeclaredEhType declaredType)) {
             throw Exceptions.unexpected();
         }
 
         Map<String, Accessor.WriteAccessor> accessors = new LinkedHashMap<>();
 
-        for (DeclaredType directSupertype : Polymorphism.directSupertypes(type, ctx)) {
+        for (DeclaredEhType directSupertype : type.superTypes()) {
             accessors.putAll(listWriteAccessors(directSupertype));
         }
 
-        Map<TypeVar, TypeMirror> typeBindings = ctx.generics.recordTypeBindings(declaredType);
+        Map<TypeVar, EhType> typeBindings = declaredType.typeBindings();
 
         for (VariableElement field :
-                ElementFilter.fieldsIn(declaredType.asElement().getEnclosedElements())) {
+                ElementFilter.fieldsIn(declaredType.element().getEnclosedElements())) {
             if (field.getModifiers().contains(Modifier.STATIC)
                     || field.getModifiers().contains(Modifier.TRANSIENT)
                     || field.getModifiers().contains(Modifier.FINAL)
                     || !field.getModifiers().contains(Modifier.PUBLIC)) {
                 continue;
             }
+            EhType t = EhType.from(field.asType(), ctx);
             accessors.put(
                     field.getSimpleName().toString(),
                     new Accessor.ElementAccessor(
-                            ctx.generics.applyTypeBindings(field.asType(), typeBindings),
-                            field,
-                            Accessor.AccessorKind.FIELD));
+                            t.applyTypeBindings(typeBindings), field, Accessor.AccessorKind.FIELD));
         }
 
         for (ExecutableElement method :
-                ElementFilter.methodsIn(declaredType.asElement().getEnclosedElements())) {
+                ElementFilter.methodsIn(declaredType.element().getEnclosedElements())) {
             if (method.getModifiers().contains(Modifier.STATIC)
                     || !method.getModifiers().contains(Modifier.PUBLIC)
                     || !isSetter(method)) {
@@ -131,13 +129,9 @@ public class Properties {
             }
             String propertyName =
                     getPropertyNameFromSetter(method.getSimpleName().toString());
+            EhType t = EhType.from(method.getParameters().get(0).asType(), ctx);
             accessors.put(
-                    propertyName,
-                    new ElementAccessor(
-                            ctx.generics.applyTypeBindings(
-                                    method.getParameters().get(0).asType(), typeBindings),
-                            method,
-                            AccessorKind.SETTER));
+                    propertyName, new ElementAccessor(t.applyTypeBindings(typeBindings), method, AccessorKind.SETTER));
         }
 
         return accessors;

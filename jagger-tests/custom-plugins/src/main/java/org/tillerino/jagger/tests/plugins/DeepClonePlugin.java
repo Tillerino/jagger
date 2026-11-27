@@ -6,7 +6,6 @@ import com.squareup.javapoet.CodeBlock.Builder;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
 import java.util.*;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.AbstractCodeGenerator;
 import org.tillerino.jagger.processor.JaggerContext;
@@ -19,10 +18,10 @@ import org.tillerino.jagger.processor.features.Delegation;
 import org.tillerino.jagger.processor.util.Accessor.ReadAccessor;
 import org.tillerino.jagger.processor.util.Accessor.WriteAccessor;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.PlainTypeName;
 
 /**
  * Example plugin: the simplest POJO cloner. It does support delegation and templating by using
@@ -44,9 +43,9 @@ public class DeepClonePlugin implements JaggerPlugin {
                 if (m.parameters().size() != 1) {
                     return Optional.empty();
                 }
-                TypeMirror paramType = m.parameters().get(0).type();
-                TypeMirror returnType = m.returnType();
-                if (!ctx.types.isSameType(paramType, returnType)) {
+                EhType paramType = m.parameters().get(0).type();
+                EhType returnType = m.returnType();
+                if (!paramType.equals(returnType)) {
                     return Optional.empty();
                 }
                 return Optional.of(new CloneKind(paramType));
@@ -67,7 +66,7 @@ public class DeepClonePlugin implements JaggerPlugin {
     @Target(ElementType.METHOD)
     public @interface Clone {}
 
-    record CloneKind(TypeMirror type) implements TemplatablePrototypeKind {
+    record CloneKind(EhType type) implements TemplatablePrototypeKind {
 
         @Override
         public Builder generateCode(CodeGeneratorContext context) {
@@ -75,17 +74,17 @@ public class DeepClonePlugin implements JaggerPlugin {
         }
 
         @Override
-        public List<TypeMirror> types() {
+        public List<EhType> types() {
             return List.of(type);
         }
 
         @Override
         public String defaultMethodName() {
-            return "clone" + PlainTypeName.of(type);
+            return "clone" + type.plainName();
         }
 
         @Override
-        public TemplatablePrototypeKind withTypes(List<TypeMirror> newTypes) {
+        public TemplatablePrototypeKind withTypes(List<EhType> newTypes) {
             return new CloneKind(newTypes.get(0));
         }
     }
@@ -98,7 +97,7 @@ public class DeepClonePlugin implements JaggerPlugin {
 
         public CodeBlock.Builder build() {
             CloneKind kind = (CloneKind) prototype.kind();
-            TypeMirror type = kind.types().get(0);
+            EhType type = kind.types().get(0);
 
             TypedVariable result = createVariable(type, "result");
 
@@ -122,7 +121,7 @@ public class DeepClonePlugin implements JaggerPlugin {
         }
 
         private void cloneProperty(WriteAccessor writeAccessor, ReadAccessor readAccessor, TypedVariable result) {
-            TypeMirror fieldType = writeAccessor.type();
+            EhType fieldType = writeAccessor.type();
             Expr valueToWrite =
                     readAccessor.read(prototype.method().parameters().get(0));
 
@@ -144,13 +143,13 @@ public class DeepClonePlugin implements JaggerPlugin {
             addStatement(writeAccessor.write(result, valueToWrite));
         }
 
-        private boolean isDirectlyAssignable(TypeMirror source, TypeMirror target) {
-            if (!ctx.types.isSameType(source, target)) {
+        private boolean isDirectlyAssignable(EhType source, EhType target) {
+            if (!source.equals(target)) {
                 return false;
             }
-            return source.getKind().isPrimitive()
+            return source.kind().isPrimitive()
                     || ctx.commonTypes.isBoxed(source)
-                    || ctx.commonTypes.isEnum(source)
+                    || source.isEnum()
                     || ctx.commonTypes.isString(source);
         }
     }

@@ -6,7 +6,6 @@ import com.squareup.javapoet.CodeBlock.Builder;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
 import java.util.*;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.AbstractCodeGenerator;
 import org.tillerino.jagger.processor.JaggerContext;
@@ -19,10 +18,10 @@ import org.tillerino.jagger.processor.features.Delegation.Delegatee;
 import org.tillerino.jagger.processor.util.Accessor.ReadAccessor;
 import org.tillerino.jagger.processor.util.Accessor.WriteAccessor;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.PlainTypeName;
 
 /**
  * Example plugin: the simplest POJO-to-POJO mapper. It does not support delegation, containers, arrays, or anything
@@ -42,8 +41,8 @@ public class SimpleMapperPlugin implements JaggerPlugin {
                 if (m.parameters().size() != 1) {
                     return Optional.empty();
                 }
-                TypeMirror sourceType = m.parameters().get(0).type();
-                TypeMirror targetType = m.returnType();
+                EhType sourceType = m.parameters().get(0).type();
+                EhType targetType = m.returnType();
                 return Optional.of(new MapperKind(List.of(targetType, sourceType)));
             }
 
@@ -62,7 +61,7 @@ public class SimpleMapperPlugin implements JaggerPlugin {
     @Target(ElementType.METHOD)
     public @interface Mapper {}
 
-    record MapperKind(List<TypeMirror> types) implements TemplatablePrototypeKind {
+    record MapperKind(List<EhType> types) implements TemplatablePrototypeKind {
         @Override
         public Builder generateCode(CodeGeneratorContext context) {
             return new SimpleMapperGenerator(context).build();
@@ -70,11 +69,11 @@ public class SimpleMapperPlugin implements JaggerPlugin {
 
         @Override
         public String defaultMethodName() {
-            return "map" + PlainTypeName.of(types().get(1)) + "To" + PlainTypeName.of(types().get(0));
+            return "map" + types().get(1).plainName() + "To" + types().get(0).plainName();
         }
 
         @Override
-        public TemplatablePrototypeKind withTypes(List<TypeMirror> newTypes) {
+        public TemplatablePrototypeKind withTypes(List<EhType> newTypes) {
             return new MapperKind(newTypes);
         }
     }
@@ -87,8 +86,8 @@ public class SimpleMapperPlugin implements JaggerPlugin {
 
         public CodeBlock.Builder build() {
             MapperKind kind = (MapperKind) prototype.kind();
-            TypeMirror targetType = kind.types().get(0);
-            TypeMirror sourceType = kind.types().get(1);
+            EhType targetType = kind.types().get(0);
+            EhType sourceType = kind.types().get(1);
 
             TypedVariable result = createVariable(targetType, "result");
 
@@ -112,7 +111,7 @@ public class SimpleMapperPlugin implements JaggerPlugin {
             }
 
             Expr value = readAccessor.read(prototype.method().parameters().get(0));
-            if (!ctx.types.isAssignable(readAccessor.type(), writeAccessor.type())) {
+            if (!readAccessor.type().isAssignableTo(writeAccessor.type())) {
                 TemplatablePrototypeKind types = ((TemplatablePrototypeKind) prototype.kind())
                         .withTypes(List.of(writeAccessor.type(), readAccessor.type()));
                 Delegatee delegatee = ctx.delegation

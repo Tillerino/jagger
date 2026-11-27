@@ -98,12 +98,12 @@ public class Annotations {
                     null);
         }
 
-        public TypeMirror asTypeMirror() {
+        public EhType asType() {
             return value.accept(
-                    new GetAnnotationValues<TypeMirror, Void>("type") {
+                    new GetAnnotationValues<EhType, Void>("type") {
                         @Override
-                        public TypeMirror visitType(TypeMirror t, Void o) {
-                            return t;
+                        public EhType visitType(TypeMirror t, Void o) {
+                            return EhType.from(t, ctx);
                         }
                     },
                     null);

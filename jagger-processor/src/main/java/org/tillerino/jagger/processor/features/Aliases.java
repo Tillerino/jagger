@@ -8,9 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.ConfigProperty;
@@ -21,6 +19,7 @@ import org.tillerino.jagger.processor.config.JacksonAnnotationsPlugin;
 import org.tillerino.jagger.processor.databind.AbstractCodeGeneratorStack;
 import org.tillerino.jagger.processor.util.Annotations;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 
 public class Aliases {
     public static ConfigProperty<Set<String>> ALIASES = ConfigProperty.createConfigProperty(
@@ -39,10 +38,10 @@ public class Aliases {
         return Code.join(allValues.map(name -> c("$S", name)).toList(), ", ");
     }
 
-    public Map<String, List<String>> getEnumConstantJsonAliases(TypeMirror enumType) {
+    public Map<String, List<String>> getEnumConstantJsonAliases(DeclaredEhType enumType) {
         Map<String, List<String>> aliases = new LinkedHashMap<>();
-        TypeElement typeElement = (TypeElement) ctx.types.asElement(enumType);
-        for (VariableElement constant : ElementFilter.fieldsIn(typeElement.getEnclosedElements())) {
+        for (VariableElement constant :
+                ElementFilter.fieldsIn(enumType.element().getEnclosedElements())) {
             if (constant.getKind() == ElementKind.ENUM_CONSTANT) {
                 ctx.annotations
                         .findAnnotation(constant, JacksonAnnotationsPlugin.CFJA + ".JsonAlias")

@@ -5,10 +5,10 @@ import static org.tillerino.jagger.processor.util.Code.c;
 import com.squareup.javapoet.CodeBlock;
 import java.util.*;
 import java.util.function.Consumer;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Code.Flattened;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
@@ -88,7 +88,7 @@ public class AbstractCodeGenerator<SELF extends AbstractCodeGenerator<SELF>> {
         assert !variables.isEmpty();
     }
 
-    public TypedVariable createVariable(TypeMirror t, String name) {
+    public TypedVariable createVariable(EhType t, String name) {
         if (variables.peek().add(name)) {
             return new TypedVariable(t, name);
         }

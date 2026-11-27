@@ -3,11 +3,12 @@ package org.tillerino.jagger.processor.jdbc;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.squareup.javapoet.CodeBlock;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
@@ -24,7 +25,7 @@ public class JdbcUpdateGenerator extends AbstractJdbcGenerator<JdbcUpdateGenerat
         if (sqlTemplate.isEmpty()) {
             InstantiatedVariable payloadParameter = getPayloadParameter();
             AnyConfig dtoConfig = AnyConfig.create(
-                    ctx.commonTypes.asElement(ctx.commonTypes.unwrapContainer(payloadParameter.type())),
+                    ((DeclaredEhType) ctx.commonTypes.unwrapContainer(payloadParameter.type())).element(),
                     LocationKind.DTO,
                     ctx);
 
@@ -63,7 +64,7 @@ public class JdbcUpdateGenerator extends AbstractJdbcGenerator<JdbcUpdateGenerat
             InstantiatedVariable toUpdate = getPayloadParameter();
 
             if (ctx.commonTypes.isIterableOrArray(toUpdate.type())) {
-                TypeMirror elementType = ctx.commonTypes.unwrapContainer(toUpdate.type());
+                EhType elementType = ctx.commonTypes.unwrapContainer(toUpdate.type());
 
                 TypedVariable loopVar = createVariable(elementType, "item");
                 Code loopItems = c("for ($T $C : $L)", elementType, loopVar, toUpdate.name());

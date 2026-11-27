@@ -5,7 +5,6 @@ import static org.tillerino.jagger.processor.util.Expr.e;
 
 import com.squareup.javapoet.CodeBlock;
 import java.util.*;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.*;
 import lombok.Getter;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
@@ -26,6 +25,10 @@ import org.tillerino.jagger.processor.features.Properties.OutputProperty;
 import org.tillerino.jagger.processor.features.References.Setup;
 import org.tillerino.jagger.processor.features.Verification.ProtoAndProps;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.ExprWrapper;
@@ -41,7 +44,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
     protected final WrittenType wt;
 
     protected AbstractWriterGenerator(
-            SELF parent, TypeMirror type, String potentialVariableName, RHS rhs, LHS lhs, AnyConfig config) {
+            SELF parent, EhType type, String potentialVariableName, RHS rhs, LHS lhs, AnyConfig config) {
         super(parent, type, potentialVariableName, config);
         this.lhs = lhs;
         this.rhs = rhs;
@@ -72,8 +75,8 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
             return new Delegated(delegate.get());
         }
         detectSelfReferencingType();
-        if (type.getKind().isPrimitive()) {
-            return new Primitive((PrimitiveType) type);
+        if (type instanceof PrimitiveEhType pt) {
+            return new Primitive(pt);
         }
         Optional<Converter> converter = ctx.converters
                 .findOutputConverter(type, prototype, config, generatedClass, avoidVariableNames())
@@ -86,38 +89,38 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
             return new Converted(c);
         }
         if (ctx.commonTypes.isBoxed(type)) {
-            return new Boxed(ctx.types.unboxedType(type));
+            return new Boxed(((DeclaredEhType) type).unboxed());
         }
         if (ctx.commonTypes.isString(type) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
             return new Text(ctx.commonTypes.isString(type) ? StringKind.STRING : StringKind.CHAR_ARRAY);
         }
-        if (ctx.commonTypes.isEnum(type)) {
-            return new EnumValue();
+        if (type.isEnum()) {
+            return new EnumValue((DeclaredEhType) type);
         }
         if (ctx.commonTypes.isArrayOf(type, TypeKind.BYTE)) {
             return new Binary(BinaryKind.BYTE_ARRAY);
         }
+        if (type instanceof ArrayEhType array) {
+            return new IterableValue(array.componentType());
+        }
         if (ctx.commonTypes.isIterableOrArray(type)) {
-            TypeMirror componentType = type.getKind() == TypeKind.ARRAY
-                    ? ((ArrayType) type).getComponentType()
-                    : ctx.generics
-                            .recordTypeBindingsFor((DeclaredType) type, ctx.commonTypes.elem(Iterable.class))
-                            .values()
-                            .iterator()
-                            .next();
-            return new IterableValue(componentType);
+            List<EhType> typeArguments = ((DeclaredEhType) type).typeArguments();
+            if (typeArguments.isEmpty()) {
+                throw new ContextedRuntimeException("Raw iterable");
+            }
+            return new IterableValue(typeArguments.get(0));
         }
-        if (ctx.commonTypes.isErasureAssignableTo(type, Map.class)) {
-            TypeMirror[] typeBindings = ctx.generics
-                    .recordTypeBindingsFor((DeclaredType) type, ctx.commonTypes.elem(Map.class))
-                    .values()
-                    .toArray(TypeMirror[]::new);
-            return new MapValue(typeBindings[0], typeBindings[1]);
+        if (type.erasure().isAssignableTo(ctx.commonTypes.type(Map.class))) {
+            List<EhType> typeArguments = ((DeclaredEhType) type).typeArguments();
+            if (typeArguments.isEmpty()) {
+                throw new ContextedRuntimeException("Raw map");
+            }
+            return new MapValue(typeArguments.get(0), typeArguments.get(1));
         }
-        if (type.getKind() == TypeKind.TYPEVAR) {
+        if (type.kind() == TypeKind.TYPEVAR) {
             throw new ContextedRuntimeException("Missing serializer for type variable " + type);
         }
-        if (!(type instanceof DeclaredType declaredType)) {
+        if (!(type instanceof DeclaredEhType declaredType)) {
             throw new ContextedRuntimeException("I don't know what to do with this type: " + type);
         }
         return new ObjectAsMap(declaredType);
@@ -135,9 +138,9 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
     }
 
     private void writePotentiallyNonFinitePrimitive(Primitive p) {
-        if (List.of(TypeKind.FLOAT, TypeKind.DOUBLE).contains(p.pt.getKind())
+        if (List.of(TypeKind.FLOAT, TypeKind.DOUBLE).contains(p.pt.kind())
                 && features().onlySupportsFiniteNumbers()) {
-            TypeMirror boxedType = ctx.types.boxedClass(p.pt).asType();
+            EhType boxedType = p.pt.boxed();
             beginControlFlow("if ($T.isFinite($C))", boxedType, rhs);
             writePrimitive(p.pt);
             nextControlFlow("else");
@@ -191,8 +194,8 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
                     .build();
         } else if (wt instanceof Text text) {
             writeString(text.kind());
-        } else if (wt instanceof EnumValue) {
-            writeEnum();
+        } else if (wt instanceof EnumValue enumValue) {
+            writeEnum(enumValue.enumType);
         } else if (wt instanceof Binary binary) {
             writeBinary(binary.kind());
         } else if (wt instanceof IterableValue iterable) {
@@ -206,7 +209,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         }
     }
 
-    protected void writeIterable(TypeMirror componentType) {
+    protected void writeIterable(EhType componentType) {
         RHS elemVar = new RHS(createVariable(componentType, "item"), true);
         SELF nested =
                 nest(componentType, new LHS.Array(), "item", elemVar, config.propagateTo(PropagationKind.PROPERTY));
@@ -221,7 +224,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     private TypedVariable writeCommaMarkerIfNecessary() {
         if (needsToWriteComma()) {
-            TypedVariable variable = createVariable(ctx.types.getPrimitiveType(TypeKind.BOOLEAN), "first");
+            TypedVariable variable = createVariable(ctx.commonTypes.primitiveBoolean, "first");
             addStatement("boolean $C = true", variable);
             return variable;
         }
@@ -237,7 +240,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         }
     }
 
-    private void writeMap(TypeMirror keyType, TypeMirror valueType) {
+    private void writeMap(EhType keyType, EhType valueType) {
         TypedVariable entry = createVariable(null, "entry");
 
         LHS keyLhs = Exceptions.getWithContext("key", keyType, () -> getMapKeyLhs(keyType, entry));
@@ -251,7 +254,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         });
     }
 
-    private LHS getMapKeyLhs(TypeMirror keyType, TypedVariable entry) {
+    private LHS getMapKeyLhs(EhType keyType, TypedVariable entry) {
         Expr rawKeyExpr = entry.call(keyType, "getKey");
         AnyConfig mapKeyConfig = new AnyConfig(
                         List.of(new InstantiatedProperty<>(
@@ -267,19 +270,20 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         } else if (keyWrittenType instanceof Converted converted
                 && ctx.commonTypes.isString(converted.c.externalType())) {
             return new Member(converted.c.converter().apply(rawKeyExpr));
-        } else if (keyWrittenType instanceof EnumValue) {
-            return new Member(e(ctx.commonTypes.string, Enums.serializationCode(generatedClass, keyType, rawKeyExpr)));
+        } else if (keyWrittenType instanceof EnumValue enumValue) {
+            return new Member(
+                    e(ctx.commonTypes.string, Enums.serializationCode(generatedClass, enumValue.enumType, rawKeyExpr)));
         }
 
         throw new ContextedRuntimeException("Map keys must be serialized as strings")
                 .addContextValue("keyType", keyType);
     }
 
-    protected void writeObjectAsMap(DeclaredType declaredType) {
+    protected void writeObjectAsMap(DeclaredEhType declaredType) {
         Optional<Setup> referenceSetup = ctx.references.resolveSetup(config, contextParameter());
         if (referenceSetup.isPresent()) {
             Setup setup = referenceSetup.get();
-            TypeMirror idType = setup.finalIdType(type, ctx);
+            EhType idType = setup.finalIdType(type, ctx);
             RHS idVar = new RHS(createVariable(idType, "id"), false);
             addStatement("$T $C = $C", idType, idVar, setup.previouslyWritten(rhs));
             beginControlFlow("if ($C != null)", idVar);
@@ -288,7 +292,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
             nextControlFlow("else");
         }
 
-        Optional<Polymorphism> polymorphism = Polymorphism.of((TypeElement) declaredType.asElement(), ctx);
+        Optional<Polymorphism> polymorphism = Polymorphism.of(declaredType.element(), ctx);
         if (polymorphism.isPresent()) {
             writePolymorphicObject(polymorphism.get());
         } else {
@@ -303,7 +307,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     private void inGuardedObject(Runnable r) {
         Optional<TypedVariable> alreadyOpen = contextParameter().map(contextParameter -> {
-            TypedVariable ao = createVariable(ctx.types.getPrimitiveType(TypeKind.BOOLEAN), "objectOpen");
+            TypedVariable ao = createVariable(ctx.commonTypes.primitiveBoolean, "objectOpen");
             addStatement("boolean $C = $C.isObjectOpen(true)", ao, contextParameter);
             return ao;
         });
@@ -441,9 +445,9 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         }
     }
 
-    private void writeEnum() {
+    private void writeEnum(DeclaredEhType enumType) {
         RHS representation = new RHS(createVariable(ctx.commonTypes.string, pvn), false);
-        Code reprCode = Enums.serializationCode(generatedClass, type, rhs);
+        Code reprCode = Enums.serializationCode(generatedClass, enumType, rhs);
         addStatement("$T $C = $C", ctx.commonTypes.string, representation, reprCode);
         nest(ctx.commonTypes.string, lhs, "string", representation, config.propagateTo(PropagationKind.SUBSTITUTE))
                 .build();
@@ -459,8 +463,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     protected abstract void writeBinary(BinaryKind binaryKind);
 
-    /** @param typeMirror if non-null, the type is a primitive wrapper and this is the primitive type */
-    public abstract void writePrimitive(PrimitiveType typeMirror);
+    protected abstract void writePrimitive(PrimitiveEhType type);
 
     protected abstract void startArray();
 
@@ -478,7 +481,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     protected abstract void callDelegate(Delegatee delegatee);
 
-    protected abstract SELF nest(TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config);
+    protected abstract SELF nest(EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config);
 
     Code base64Encode(Code code) {
         return c("$T.getEncoder().encodeToString($C)", Base64.class, code);
@@ -518,25 +521,25 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
     protected sealed interface WrittenType {
         record Delegated(Delegatee delegatee) implements WrittenType {}
 
-        record Primitive(PrimitiveType pt) implements WrittenType {}
+        record Primitive(PrimitiveEhType pt) implements WrittenType {}
 
         /** The value is converted before writing. The converter is applied to the current {@link #rhs}. */
         record Converted(Converter c) implements WrittenType {}
 
         /** A boxed primitive that is written as its {@code unboxed} primitive type. */
-        record Boxed(PrimitiveType unboxed) implements WrittenType {}
+        record Boxed(PrimitiveEhType unboxed) implements WrittenType {}
 
         /** A {@link String} or {@code char[]} written as a string. */
         record Text(StringKind kind) implements WrittenType {}
 
-        record EnumValue() implements WrittenType {}
+        record EnumValue(DeclaredEhType enumType) implements WrittenType {}
 
         record Binary(BinaryKind kind) implements WrittenType {}
 
-        record IterableValue(TypeMirror componentType) implements WrittenType {}
+        record IterableValue(EhType componentType) implements WrittenType {}
 
-        record MapValue(TypeMirror keyType, TypeMirror valueType) implements WrittenType {}
+        record MapValue(EhType keyType, EhType valueType) implements WrittenType {}
 
-        record ObjectAsMap(DeclaredType declaredType) implements WrittenType {}
+        record ObjectAsMap(DeclaredEhType declaredType) implements WrittenType {}
     }
 }

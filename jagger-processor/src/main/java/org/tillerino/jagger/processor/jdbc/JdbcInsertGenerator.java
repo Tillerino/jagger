@@ -3,11 +3,12 @@ package org.tillerino.jagger.processor.jdbc;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.squareup.javapoet.CodeBlock;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
@@ -22,14 +23,14 @@ public class JdbcInsertGenerator extends AbstractJdbcGenerator<JdbcInsertGenerat
         String sqlTemplate = config.resolveProperty(Jdbc.SQL_QUERY).value();
 
         InstantiatedVariable toInsert = kind.otherParameters().get(0);
-        TypeMirror entityType = kind.types().get(0);
+        EhType entityType = kind.types().get(0);
 
         if (ctx.commonTypes.isIterableOrArray(entityType)) {
             entityType = ctx.commonTypes.unwrapContainer(entityType);
         }
 
         if (sqlTemplate.isEmpty()) {
-            AnyConfig dtoConfig = AnyConfig.create(ctx.commonTypes.asElement(entityType), LocationKind.DTO, ctx);
+            AnyConfig dtoConfig = AnyConfig.create(((DeclaredEhType) entityType).element(), LocationKind.DTO, ctx);
 
             String quoteChar =
                     dtoConfig.merge(config).resolveProperty(Jdbc.QUOTE_CHAR).value();
@@ -45,7 +46,7 @@ public class JdbcInsertGenerator extends AbstractJdbcGenerator<JdbcInsertGenerat
 
         tryPrepareStatement(parsed).withBody(psVar -> {
             if (ctx.commonTypes.isIterableOrArray(toInsert.type())) {
-                TypeMirror elementType = ctx.commonTypes.unwrapContainer(toInsert.type());
+                EhType elementType = ctx.commonTypes.unwrapContainer(toInsert.type());
 
                 TypedVariable loopVar = createVariable(elementType, "item");
                 Code loopItems = c("for ($T $C : $L)", elementType, loopVar, toInsert.name());

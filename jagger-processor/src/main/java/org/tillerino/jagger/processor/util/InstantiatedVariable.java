@@ -1,18 +1,16 @@
 package org.tillerino.jagger.processor.util;
 
 import java.util.concurrent.atomic.AtomicReference;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.JaggerBlueprint;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.util.Code.AnyVariable;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 
 public record InstantiatedVariable(
         VariableElement elem,
-        TypeMirror type,
+        EhType type,
         String name,
         AnyConfig config,
         AtomicReference<JaggerBlueprint> lazyBlueprint,
@@ -54,10 +52,9 @@ public record InstantiatedVariable(
     }
 
     public JaggerBlueprint blueprint() {
-        if (lazyBlueprint.get() == null && type instanceof DeclaredType dt) {
-            JaggerBlueprint blueprint = dt.getTypeArguments().isEmpty()
-                    ? ctx.blueprint((TypeElement) dt.asElement())
-                    : JaggerBlueprint.of(type, ctx);
+        if (lazyBlueprint.get() == null && type instanceof DeclaredEhType dt) {
+            JaggerBlueprint blueprint =
+                    dt.typeArguments().isEmpty() ? ctx.blueprint(dt.element()) : JaggerBlueprint.of(type, ctx);
             lazyBlueprint.set(blueprint);
         }
         return lazyBlueprint.get();

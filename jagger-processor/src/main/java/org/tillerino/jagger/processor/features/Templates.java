@@ -3,8 +3,6 @@ package org.tillerino.jagger.processor.features;
 import com.google.auto.service.AutoService;
 import java.util.*;
 import java.util.stream.Stream;
-import javax.lang.model.type.TypeMirror;
-import javax.lang.model.type.TypeVariable;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerBlueprint;
 import org.tillerino.jagger.processor.JaggerContext;
@@ -19,10 +17,11 @@ import org.tillerino.jagger.processor.ext.JaggerPlugin;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind.MatchingOptions;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationValueWrapper;
 import org.tillerino.jagger.processor.util.CollectionUtil;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 
@@ -81,7 +80,7 @@ public class Templates implements JaggerPlugin {
     private static void addTemplatesFromAnnotation(JaggerBlueprint blueprint) {
         for (TemplateAnnotation templateAnnotation :
                 blueprint.config.resolveProperty(TEMPLATES).value()) {
-            for (List<TypeMirror> typeList : templateAnnotation.types()) {
+            for (List<EhType> typeList : templateAnnotation.types()) {
                 for (Template template : templateAnnotation.templates()) {
                     addPrototype(blueprint, template, typeList);
                 }
@@ -89,7 +88,7 @@ public class Templates implements JaggerPlugin {
         }
     }
 
-    private static void addPrototype(JaggerBlueprint blueprint, Template template, List<TypeMirror> typeList) {
+    private static void addPrototype(JaggerBlueprint blueprint, Template template, List<EhType> typeList) {
         if (template.typeVars.size() != typeList.size()) {
             throw new ContextedRuntimeException("Mismatched number of type variables")
                     .addContextValue("template method name", template.method.name())
@@ -117,10 +116,10 @@ public class Templates implements JaggerPlugin {
             JaggerContext ctx, TemplatablePrototypeKind target, JaggerPrototype caller) {
         for (AutoTemplate autoTemplate : findAutoTemplates(caller)) {
             for (Template template : autoTemplate.annotation().templates()) {
-                LinkedHashMap<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
+                LinkedHashMap<TypeVar, EhType> typeBindings = new LinkedHashMap<>();
                 Set<TypeVar> freeTypeVars = new LinkedHashSet<>(template.typeVars);
                 if (template.kind.matches(target, new MatchingOptions(ctx, typeBindings, freeTypeVars, true))) {
-                    List<TypeMirror> typeList = typeBindings.values().stream().toList();
+                    List<EhType> typeList = typeBindings.values().stream().toList();
                     TemplatablePrototypeKind protoKind = template.kind.withTypesPrefix(typeList);
                     InstantiatedMethod instantiated = ctx.generics
                             .applyTypeBindings(template.method, CollectionUtil.mapLists(template.typeVars, typeList))
@@ -152,21 +151,21 @@ public class Templates implements JaggerPlugin {
 
     private record AutoTemplate(JaggerBlueprint blueprint, TemplateAnnotation annotation) {}
 
-    private record TemplateAnnotation(List<Template> templates, List<List<TypeMirror>> types, boolean auto) {
+    private record TemplateAnnotation(List<Template> templates, List<List<EhType>> types, boolean auto) {
         private static TemplateAnnotation fromAnnotation(AnnotationMirrorWrapper templateAnnotation) {
             List<Template> templates = Template.fromAnnotation(templateAnnotation);
-            List<List<TypeMirror>> types = findTypes(templateAnnotation);
+            List<List<EhType>> types = findTypes(templateAnnotation);
             boolean auto = templateAnnotation.defaultMethod("auto").asBoolean();
             return new TemplateAnnotation(templates, types, auto);
         }
 
-        private static List<List<TypeMirror>> findTypes(AnnotationMirrorWrapper templateAnnotation) {
-            Stream<List<TypeMirror>> plainTypes = templateAnnotation.defaultMethod("types").asArray().stream()
-                    .map(AnnotationValueWrapper::asTypeMirror)
+        private static List<List<EhType>> findTypes(AnnotationMirrorWrapper templateAnnotation) {
+            Stream<List<EhType>> plainTypes = templateAnnotation.defaultMethod("types").asArray().stream()
+                    .map(AnnotationValueWrapper::asType)
                     .map(List::of);
-            Stream<List<TypeMirror>> typeArrays = templateAnnotation.defaultMethod("typeArrays").asArray().stream()
+            Stream<List<EhType>> typeArrays = templateAnnotation.defaultMethod("typeArrays").asArray().stream()
                     .map(w -> w.asAnnotation().requiredMethod("value").asArray().stream()
-                            .map(AnnotationValueWrapper::asTypeMirror)
+                            .map(AnnotationValueWrapper::asType)
                             .toList());
             return Stream.concat(plainTypes, typeArrays).toList();
         }
@@ -181,7 +180,7 @@ public class Templates implements JaggerPlugin {
 
         private static Template createTemplate(AnnotationValueWrapper templateWrapper) {
             JaggerContext ctx = templateWrapper.ctx();
-            TypeMirror templateType = templateWrapper.asTypeMirror();
+            EhType templateType = templateWrapper.asType();
             List<InstantiatedMethod> templateMethods =
                     ctx.generics.instantiateMethods(templateType, LocationKind.PROTOTYPE);
             if (templateMethods.size() != 1) {
@@ -197,9 +196,8 @@ public class Templates implements JaggerPlugin {
                         .addContextValue("prototype", template);
             }
             List<TypeVar> typeVars = t.types().stream()
-                    .filter(type -> type instanceof TypeVariable)
-                    .map(TypeVariable.class::cast)
-                    .map(TypeVar::of)
+                    .filter(type -> type instanceof TypeVar)
+                    .map(TypeVar.class::cast)
                     .toList();
             if (typeVars.isEmpty()) {
                 throw new ContextedRuntimeException("Template prototype must use at least one type variable")

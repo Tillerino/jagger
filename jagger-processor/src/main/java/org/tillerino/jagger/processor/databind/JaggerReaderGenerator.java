@@ -5,11 +5,11 @@ import static org.tillerino.jagger.api.JaggerReader.Advance.KEEP;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.squareup.javapoet.ClassName;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.api.JaggerReader;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class JaggerReaderGenerator extends AbstractReaderGenerator<JaggerReaderGenerator> {
@@ -66,9 +66,9 @@ public class JaggerReaderGenerator extends AbstractReaderGenerator<JaggerReaderG
     }
 
     @Override
-    protected void readPrimitive(TypeMirror type) {
+    protected void readPrimitive(EhType type) {
         String method =
-                switch (type.getKind()) {
+                switch (type.kind()) {
                     case BOOLEAN -> "getBoolean";
                     case BYTE -> "getByte";
                     case SHORT -> "getShort";
@@ -76,8 +76,7 @@ public class JaggerReaderGenerator extends AbstractReaderGenerator<JaggerReaderG
                     case LONG -> "getLong";
                     case FLOAT -> "getFloat";
                     case DOUBLE -> "getDouble";
-                    default ->
-                        throw new ContextedRuntimeException(type.getKind().toString());
+                    default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         Code code = c("$C.$L($L)", parserVariable, method, importAdvance(CONSUME));
         addStatement(lhs.assign(code));

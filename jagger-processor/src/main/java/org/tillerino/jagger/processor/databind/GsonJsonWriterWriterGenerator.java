@@ -4,13 +4,13 @@ import static org.tillerino.jagger.processor.util.Code.c;
 
 import jakarta.annotation.Nonnull;
 import java.util.List;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class GsonJsonWriterWriterGenerator extends AbstractWriterGenerator<GsonJsonWriterWriterGenerator> {
@@ -22,7 +22,7 @@ public class GsonJsonWriterWriterGenerator extends AbstractWriterGenerator<GsonJ
     }
 
     public GsonJsonWriterWriterGenerator(
-            TypeMirror type,
+            EhType type,
             @Nonnull GsonJsonWriterWriterGenerator parent,
             LHS lhs,
             RHS rhs,
@@ -56,9 +56,9 @@ public class GsonJsonWriterWriterGenerator extends AbstractWriterGenerator<GsonJ
     }
 
     @Override
-    public void writePrimitive(PrimitiveType typeMirror) {
+    protected void writePrimitive(PrimitiveEhType type) {
         addMemberNameIfNeeded();
-        TypeKind kind = typeMirror.getKind();
+        TypeKind kind = type.kind();
         if (kind == TypeKind.CHAR) {
             addStatement("$C.value(String.valueOf($C))", writerVariable, rhs);
         } else if (kind == TypeKind.FLOAT || kind == TypeKind.DOUBLE) {
@@ -102,7 +102,7 @@ public class GsonJsonWriterWriterGenerator extends AbstractWriterGenerator<GsonJ
 
     @Override
     protected GsonJsonWriterWriterGenerator nest(
-            TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
+            EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
         return new GsonJsonWriterWriterGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 

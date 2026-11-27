@@ -10,10 +10,7 @@ import java.util.function.Supplier;
 import javax.annotation.processing.Messager;
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.*;
-import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
@@ -23,10 +20,11 @@ import org.tillerino.jagger.processor.ext.BlueprintConfigurator;
 import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.features.*;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.features.Properties;
 import org.tillerino.jagger.processor.util.*;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 
 public class JaggerContext {
     public final Elements elements;
@@ -101,7 +99,8 @@ public class JaggerContext {
         JaggerBlueprint blueprint = blueprints.get(element.getQualifiedName().toString());
         if (blueprint == null) {
             blueprints.put(
-                    element.getQualifiedName().toString(), blueprint = JaggerBlueprint.of(element.asType(), this));
+                    element.getQualifiedName().toString(),
+                    blueprint = JaggerBlueprint.of(EhType.from(element.asType(), this), this));
         }
         return blueprint;
     }
@@ -126,139 +125,95 @@ public class JaggerContext {
     }
 
     public class CommonTypes {
-        public final TypeMirror string =
-                elements.getTypeElement(String.class.getName()).asType();
+        public final EhType string = eh(String.class);
 
-        public final TypeMirror boxedBoolean =
-                elements.getTypeElement(Boolean.class.getName()).asType();
-        public final TypeMirror boxedByte =
-                elements.getTypeElement(Byte.class.getName()).asType();
-        public final TypeMirror boxedShort =
-                elements.getTypeElement(Short.class.getName()).asType();
-        public final TypeMirror boxedInt =
-                elements.getTypeElement(Integer.class.getName()).asType();
-        public final TypeMirror boxedLong =
-                elements.getTypeElement(Long.class.getName()).asType();
-        public final TypeMirror boxedFloat =
-                elements.getTypeElement(Float.class.getName()).asType();
-        public final TypeMirror boxedDouble =
-                elements.getTypeElement(Double.class.getName()).asType();
-        public final TypeMirror boxedChar =
-                elements.getTypeElement(Character.class.getName()).asType();
-        public final TypeMirror object =
-                elements.getTypeElement(Object.class.getName()).asType();
+        public final EhType boxedBoolean = eh(Boolean.class);
+        public final EhType boxedByte = eh(Byte.class);
+        public final EhType boxedShort = eh(Short.class);
+        public final EhType boxedInt = eh(Integer.class);
+        public final EhType boxedLong = eh(Long.class);
+        public final EhType boxedFloat = eh(Float.class);
+        public final EhType boxedDouble = eh(Double.class);
+        public final EhType boxedChar = eh(Character.class);
+        public final EhType object = eh(Object.class);
+
+        public final EhType primitiveBoolean = primitive(TypeKind.BOOLEAN);
+        public final EhType primitiveInt = primitive(TypeKind.INT);
 
         public final TypeElement classElement = elements.getTypeElement(Class.class.getName());
 
-        public final Set<String> boxedTypes = Set.of(
-                boxedBoolean.toString(),
-                boxedByte.toString(),
-                boxedShort.toString(),
-                boxedInt.toString(),
-                boxedLong.toString(),
-                boxedFloat.toString(),
-                boxedDouble.toString(),
-                boxedChar.toString());
+        public final Set<EhType> boxedTypes =
+                Set.of(boxedBoolean, boxedByte, boxedShort, boxedInt, boxedLong, boxedFloat, boxedDouble, boxedChar);
 
-        public TypeMirror connection =
-                elements.getTypeElement(Connection.class.getName()).asType();
+        public EhType connection = eh(Connection.class);
 
-        public TypeMirror preparedStatement =
-                elements.getTypeElement(PreparedStatement.class.getName()).asType();
+        public EhType preparedStatement = eh(PreparedStatement.class);
 
-        public TypeMirror resultSet =
-                elements.getTypeElement(ResultSet.class.getName()).asType();
+        public EhType resultSet = eh(ResultSet.class);
 
-        public TypeMirror supplier =
-                elements.getTypeElement(Supplier.class.getName()).asType();
+        public EhType supplier = eh(Supplier.class);
 
-        public TypeMirror nullableTypeMirror(String name) {
+        public EhType eh(Class<?> cls) {
+            return EhType.from(elements.getTypeElement(cls.getName()).asType(), JaggerContext.this);
+        }
+
+        private PrimitiveEhType primitive(TypeKind typeKind) {
+            return new PrimitiveEhType(types.getPrimitiveType(typeKind), JaggerContext.this);
+        }
+
+        public EhType nullableType(String name) {
             TypeElement typeElement = elements.getTypeElement(name);
             if (typeElement == null) {
                 return null;
             }
-            return typeElement.asType();
+            return EhType.from(typeElement.asType(), JaggerContext.this);
         }
 
-        public boolean isBoxed(TypeMirror type) {
-            return boxedTypes.contains(type.toString());
+        public boolean isBoxed(EhType type) {
+            return boxedTypes.contains(type);
         }
 
-        public boolean isString(TypeMirror type) {
-            return types.isSameType(type, string);
+        public boolean isString(EhType type) {
+            return type.equals(string);
         }
 
-        public boolean isArrayOf(TypeMirror type, TypeKind componentKind) {
-            return type.getKind() == TypeKind.ARRAY
-                    && ((ArrayType) type).getComponentType().getKind() == componentKind;
+        public boolean isArrayOf(EhType type, TypeKind componentKind) {
+            return (type instanceof ArrayEhType at) && at.componentType().kind() == componentKind;
         }
 
-        public boolean isEnum(TypeMirror type) {
-            Element element = types.asElement(type);
-            return element != null && element.getKind() == ElementKind.ENUM;
+        public boolean isIterableOrArray(EhType type) {
+            return type.erasure().isAssignableTo(type(Iterable.class)) || type.kind() == TypeKind.ARRAY;
         }
 
-        public boolean isIterableOrArray(TypeMirror type) {
-            return isErasureAssignableTo(type, Iterable.class) || type.getKind() == TypeKind.ARRAY;
+        public EhType getComponentType(EhType type, Class<?> parameterizedClass) {
+            return type.fromHierarchy(elements.getTypeElement(parameterizedClass.getName()))
+                    .typeArguments()
+                    .get(0);
         }
 
-        public boolean isErasureAssignableTo(TypeMirror type, Class<?> cls) {
-            return isAssignable(types.erasure(type), cls);
+        public EhType getArrayComponentType(EhType type) {
+            return ((ArrayEhType) type).componentType();
         }
 
-        public boolean isErasureAssignableToErasure(TypeMirror from, TypeMirror to) {
-            return isAssignable(types.erasure(from), types.erasure(to));
-        }
-
-        public TypeMirror getComponentType(TypeMirror type, Class<?> parameterizedClass) {
-            Map<TypeVar, TypeMirror> typeBindings = generics.recordTypeBindingsFor(
-                    (DeclaredType) type, elements.getTypeElement(parameterizedClass.getName()));
-            return typeBindings.values().iterator().next();
-        }
-
-        public TypeMirror getArrayComponentType(TypeMirror type) {
-            if (type.getKind() == TypeKind.ARRAY) {
-                return ((ArrayType) type).getComponentType();
-            }
-            return null;
-        }
-
-        public TypeMirror unwrapContainer(TypeMirror type) {
-            if (type.getKind() == TypeKind.ARRAY) {
+        public EhType unwrapContainer(EhType type) {
+            if (type.kind() == TypeKind.ARRAY) {
                 return getArrayComponentType(type);
-            } else if (isErasureAssignableTo(type, Iterable.class)) {
+            } else if (type.erasure().isAssignableTo(type(Iterable.class))) {
                 return getComponentType(type, Iterable.class);
-            } else if (isErasureAssignableTo(type, Optional.class)) {
-                return getComponentType(type, Optional.class);
+            } else {
+                if (type.erasure().isAssignableTo(type(Optional.class))) {
+                    return getComponentType(type, Optional.class);
+                }
             }
             return type;
         }
 
-        public TypeElement elem(Class<?> cls) {
-            return elements.getTypeElement(cls.getName());
+        public EhType type(Class<?> cls) {
+            return eh(cls);
         }
 
-        public TypeMirror type(Class<?> cls) {
-            return elem(cls).asType();
-        }
-
-        /** Checks if the first type is assignable to the second. */
-        public boolean isAssignable(TypeMirror type1, Class<?> cls) {
-            return isAssignable(type1, type(cls));
-        }
-
-        /**
-         * Checks if the first type is assignable to the second. There is some extra checking, so use this instead of
-         * {@link Types#isAssignable(TypeMirror, TypeMirror)}!
-         */
-        public boolean isAssignable(TypeMirror type1, TypeMirror type2) {
-            // If type1 is an error type, it becomes assignable for some reason.
-            // Since that leads to all kinds of bonkers follow-up errors, we specifically filter it out here.
-            return type1.getKind() != TypeKind.ERROR && types.isAssignable(type1, type2);
-        }
-
-        public Expr getNullValueRaw(TypeMirror type) {
-            return switch (type.getKind()) {
+        public Expr getNullValueRaw(EhType type) {
+            return switch (type.kind()) {
                 case BOOLEAN -> e(type, "false");
                 case BYTE, SHORT, INT, CHAR -> e(type, "0");
                 case LONG -> e(type, "0L");
@@ -267,15 +222,6 @@ public class JaggerContext {
                 case ARRAY, DECLARED, TYPEVAR, WILDCARD, UNION, INTERSECTION -> e(type, "null");
                 default -> throw Exceptions.unexpected();
             };
-        }
-
-        /** Use instead of {@link Types#asElement(TypeMirror)} - will throw instead of returning null. */
-        public Element asElement(TypeMirror type) {
-            Element element = types.asElement(type);
-            if (element == null) {
-                throw new ContextedRuntimeException("Not as much of a type as expected: " + type);
-            }
-            return element;
         }
 
         public Expr stringLiteral(String s) {

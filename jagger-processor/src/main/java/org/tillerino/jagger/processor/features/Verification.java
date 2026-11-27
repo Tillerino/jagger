@@ -4,7 +4,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import javax.lang.model.type.TypeMirror;
 import javax.tools.Diagnostic.Kind;
 import org.tillerino.jagger.annotations.JsonConfig.VerificationMode;
 import org.tillerino.jagger.processor.JaggerBlueprint;
@@ -15,6 +14,7 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.config.ConfigProperty.MergeFunction;
 import org.tillerino.jagger.processor.config.ConfigProperty.PropagationKind;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Exceptions;
 
 public class Verification {
@@ -47,14 +47,14 @@ public class Verification {
     }
 
     public class ForBlueprint {
-        private final Map<TypeMirror, ForType> types = new ConcurrentHashMap<>();
+        private final Map<EhType, ForType> types = new ConcurrentHashMap<>();
         private final JaggerBlueprint blueprint;
 
         public ForBlueprint(JaggerBlueprint blueprint) {
             this.blueprint = blueprint;
         }
 
-        public ProtoAndProps addReader(JaggerPrototype prototype, TypeMirror type) {
+        public ProtoAndProps addReader(JaggerPrototype prototype, EhType type) {
             ForType forType = types.computeIfAbsent(type, __ -> new ForType());
             if (forType.read != null) {
                 log(
@@ -69,7 +69,7 @@ public class Verification {
             return forType.read = new ProtoAndProps(prototype);
         }
 
-        public ProtoAndProps addWriter(JaggerPrototype prototype, TypeMirror type) {
+        public ProtoAndProps addWriter(JaggerPrototype prototype, EhType type) {
             ForType forType = types.computeIfAbsent(type, __ -> new ForType());
             if (forType.write != null) {
                 log(
@@ -143,13 +143,13 @@ public class Verification {
             this.prototype = prototype;
         }
 
-        public void addProperty(String name, TypeMirror type, AnyConfig propertyConfig) {
+        public void addProperty(String name, EhType type, AnyConfig propertyConfig) {
             Prop existingType = props.put(name, new Prop(type, propertyConfig));
             if (existingType != null) {
                 log(propertyConfig, "Duplicate property `%s`\non %s", name, prototype);
             }
         }
 
-        record Prop(TypeMirror typeMirror, AnyConfig config) {}
+        record Prop(EhType typeMirror, AnyConfig config) {}
     }
 }

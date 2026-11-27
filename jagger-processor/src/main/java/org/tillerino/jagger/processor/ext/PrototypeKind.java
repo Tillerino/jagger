@@ -5,12 +5,12 @@ import static java.util.Arrays.asList;
 import com.squareup.javapoet.CodeBlock;
 import java.util.*;
 import java.util.stream.Stream;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
@@ -52,12 +52,12 @@ public interface PrototypeKind {
     }
 
     static Optional<PrototypeKind> detect(
-            List<TypeMirror> externalTypes, InstantiatedMethod m, JaggerContext ctx, PrototypeKindInstantiator c) {
-        for (TypeMirror externalType : externalTypes) {
+            List<EhType> externalTypes, InstantiatedMethod m, JaggerContext ctx, PrototypeKindInstantiator c) {
+        for (EhType externalType : externalTypes) {
             if (externalType == null) {
                 continue;
             }
-            externalType = ctx.types.erasure(externalType);
+            externalType = externalType.erasure();
             if (m.parametersContain(externalType)) {
                 InstantiatedVariable externalParameter = m.parameterOfType(externalType);
                 List<InstantiatedVariable> otherParameters = m.parametersExcept(externalType);
@@ -67,7 +67,7 @@ public interface PrototypeKind {
         return Optional.empty();
     }
 
-    static List<TypeMirror> nullableTypeList(TypeMirror... nullableTypes) {
+    static List<EhType> nullableTypeList(EhType... nullableTypes) {
         return asList(nullableTypes);
     }
 
@@ -82,7 +82,7 @@ public interface PrototypeKind {
             return null;
         }
 
-        List<TypeMirror> types();
+        List<EhType> types();
 
         /**
          * Used to generate method names for templated prototypes.
@@ -92,7 +92,7 @@ public interface PrototypeKind {
         String defaultMethodName();
 
         /** See {@link #withTypesPrefix(List)} */
-        TemplatablePrototypeKind withTypes(List<TypeMirror> newTypes);
+        TemplatablePrototypeKind withTypes(List<EhType> newTypes);
 
         default boolean matches(TemplatablePrototypeKind other, MatchingOptions options) {
             if (!Objects.equals(specialization(), other.specialization()) || getClass() != other.getClass()) {
@@ -112,7 +112,7 @@ public interface PrototypeKind {
         }
 
         /** This is used to find delegates or instantiate templates. */
-        default TemplatablePrototypeKind withTypesPrefix(List<TypeMirror> replacement) {
+        default TemplatablePrototypeKind withTypesPrefix(List<EhType> replacement) {
             return withTypes(
                     Stream.concat(replacement.stream(), types().stream().skip(replacement.size()))
                             .toList());
@@ -120,14 +120,14 @@ public interface PrototypeKind {
 
         record MatchingOptions(
                 JaggerContext ctx,
-                Map<TypeVar, TypeMirror> typeBindings,
+                Map<TypeVar, EhType> typeBindings,
                 Set<TypeVar> freeTypeVariables,
                 boolean assignPrimitives) {}
     }
 
     interface PrototypeKindInstantiator {
         PrototypeKind instantiate(
-                TypeMirror externalBaseKind,
+                EhType externalBaseKind,
                 InstantiatedVariable externalParameter,
                 List<InstantiatedVariable> otherParameters);
     }

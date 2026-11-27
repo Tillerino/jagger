@@ -5,8 +5,6 @@ import java.util.*;
 import javax.lang.model.element.Element;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerBlueprint;
@@ -19,6 +17,8 @@ import org.tillerino.jagger.processor.features.*;
 import org.tillerino.jagger.processor.util.Accessor;
 import org.tillerino.jagger.processor.util.Accessor.AccessorKind;
 import org.tillerino.jagger.processor.util.Accessor.ElementAccessor;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 
 public final class AnyConfig {
     public static ConfigProperty<Set<TypeElement>> USES = ConfigProperty.createConfigProperty(
@@ -56,8 +56,9 @@ public final class AnyConfig {
 
         if (element instanceof TypeElement) {
             AnyConfig superConfig = null;
-            for (DeclaredType directSupertype : Polymorphism.directSupertypes(element.asType(), ctx)) {
-                AnyConfig thisSuperConfig = create(directSupertype.asElement(), elementType, ctx);
+            for (DeclaredEhType directSupertype :
+                    EhType.from(element.asType(), ctx).superTypes()) {
+                AnyConfig thisSuperConfig = create(directSupertype.element(), elementType, ctx);
                 superConfig = superConfig != null ? thisSuperConfig.merge(superConfig) : thisSuperConfig;
             }
             if (superConfig != null) {
@@ -92,11 +93,7 @@ public final class AnyConfig {
      * @return can return null in a recursive call
      */
     public static AnyConfig fromAccessorConsideringField(
-            Accessor property,
-            String accessorName,
-            TypeMirror dtoType,
-            String canonicalPropertyName,
-            JaggerContext ctx) {
+            Accessor property, String accessorName, EhType dtoType, String canonicalPropertyName, JaggerContext ctx) {
 
         // nullable during recursion. if element is null, this means the accessor does not exist in this type, but maybe
         // parent types.
@@ -106,8 +103,8 @@ public final class AnyConfig {
             return accessorConfig;
         }
 
-        for (DeclaredType d : Polymorphism.directSupertypes(dtoType, ctx)) {
-            TypeElement superTypeElement = (TypeElement) d.asElement();
+        for (DeclaredEhType d : dtoType.superTypes()) {
+            TypeElement superTypeElement = d.element();
             Optional<ExecutableElement> superMethod =
                     getFirstWithName(ElementFilter.methodsIn(superTypeElement.getEnclosedElements()), accessorName);
             ElementAccessor parentAccessor =
@@ -123,17 +120,17 @@ public final class AnyConfig {
     }
 
     private static AnyConfig fromAccessorAndField(
-            Accessor property, TypeMirror dtoType, String canonicalPropertyName, JaggerContext ctx) {
+            Accessor property, EhType dtoType, String canonicalPropertyName, JaggerContext ctx) {
         AnyConfig config = property.element() != null ? create(property.element(), LocationKind.PROPERTY, ctx) : null;
         if (property.kind() == AccessorKind.FIELD) {
             return config;
         }
-        if (!(dtoType instanceof DeclaredType d)) {
+        if (!(dtoType instanceof DeclaredEhType d)) {
             return config;
         }
 
         AnyConfig fieldConfig = getFirstWithName(
-                        ElementFilter.fieldsIn(d.asElement().getEnclosedElements()), canonicalPropertyName)
+                        ElementFilter.fieldsIn(d.element().getEnclosedElements()), canonicalPropertyName)
                 .map(f -> create(f, LocationKind.PROPERTY, ctx))
                 .orElse(null);
         if (fieldConfig != null) {
@@ -141,7 +138,7 @@ public final class AnyConfig {
         }
 
         AnyConfig recordComponentConfig = getFirstWithName(
-                        ElementFilter.recordComponentsIn(d.asElement().getEnclosedElements()), canonicalPropertyName)
+                        ElementFilter.recordComponentsIn(d.element().getEnclosedElements()), canonicalPropertyName)
                 .map(f -> create(f, LocationKind.PROPERTY, ctx))
                 .orElse(null);
         if (recordComponentConfig != null) {

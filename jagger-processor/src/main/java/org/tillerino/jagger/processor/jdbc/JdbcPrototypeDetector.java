@@ -6,16 +6,15 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
-import org.tillerino.jagger.processor.util.PlainTypeName;
 
 public class JdbcPrototypeDetector implements PrototypeDetector {
     static final String JDBC_SELECT = "org.tillerino.jagger.annotations.JdbcSelect";
@@ -44,7 +43,7 @@ public class JdbcPrototypeDetector implements PrototypeDetector {
     }
 
     private Optional<PrototypeKind> detectJdbcSelect(InstantiatedMethod m) {
-        if (m.returnType().getKind() == TypeKind.VOID || m.parameters().isEmpty()) {
+        if (m.returnType().kind() == TypeKind.VOID || m.parameters().isEmpty()) {
             return Optional.empty();
         }
         return PrototypeKind.detect(
@@ -56,7 +55,7 @@ public class JdbcPrototypeDetector implements PrototypeDetector {
     }
 
     private Optional<PrototypeKind> detectJdbcInsert(InstantiatedMethod m) {
-        if (m.returnType().getKind() != TypeKind.VOID || m.parameters().size() < 2) {
+        if (m.returnType().kind() != TypeKind.VOID || m.parameters().size() < 2) {
             return Optional.empty();
         }
         return PrototypeKind.detect(
@@ -75,7 +74,7 @@ public class JdbcPrototypeDetector implements PrototypeDetector {
     }
 
     private Optional<PrototypeKind> detectJdbcUpdate(InstantiatedMethod m) {
-        if (m.returnType().getKind() != TypeKind.VOID || m.parameters().isEmpty()) {
+        if (m.returnType().kind() != TypeKind.VOID || m.parameters().isEmpty()) {
             return Optional.empty();
         }
         return PrototypeKind.detect(
@@ -94,19 +93,19 @@ public class JdbcPrototypeDetector implements PrototypeDetector {
     }
 
     public record JdbcPrototypeKind(
-            TypeMirror externalType,
-            TypeMirror internalType,
+            EhType externalType,
+            EhType internalType,
             InstantiatedVariable jdbcVariable,
             List<InstantiatedVariable> otherParameters,
             Direction direction)
             implements TemplatablePrototypeKind {
         @Override
-        public List<TypeMirror> types() {
+        public List<EhType> types() {
             return List.of(internalType, externalType);
         }
 
         @Override
-        public TemplatablePrototypeKind withTypes(List<TypeMirror> newTypes) {
+        public TemplatablePrototypeKind withTypes(List<EhType> newTypes) {
             return new JdbcPrototypeKind(externalType, newTypes.get(0), jdbcVariable, otherParameters, direction);
         }
 
@@ -122,7 +121,7 @@ public class JdbcPrototypeDetector implements PrototypeDetector {
                         case JDBC_INSERT -> "insert";
                         case JDBC_UPDATE -> "update";
                     };
-            return prefix + PlainTypeName.of(types().get(0));
+            return prefix + types().get(0).plainName();
         }
 
         @Override

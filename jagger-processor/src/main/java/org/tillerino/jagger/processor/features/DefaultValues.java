@@ -3,15 +3,15 @@ package org.tillerino.jagger.processor.features;
 import com.squareup.javapoet.CodeBlock;
 import java.util.*;
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.PrototypeInScope;
@@ -26,8 +26,8 @@ public class DefaultValues {
     }
 
     public Optional<PrototypeInScope> findInputDefaultValue(
-            JaggerPrototype prototype, TypeMirror targetType, AnyConfig config) {
-        Map<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
+            JaggerPrototype prototype, EhType targetType, AnyConfig config) {
+        Map<TypeVar, EhType> typeBindings = new LinkedHashMap<>();
         for (PrototypeInScope prototypeInScope : prototype.listPrototypesInScope(config)) {
             InstantiatedMethod method = prototypeInScope.prototype().method();
             typeBindings.clear();
@@ -42,7 +42,7 @@ public class DefaultValues {
 
     public Expr getDefaultValue(
             JaggerPrototype prototype,
-            TypeMirror type,
+            EhType type,
             AnyConfig propertyConfig,
             GeneratedClass generatedClass,
             Set<String> avn) {
@@ -58,7 +58,7 @@ public class DefaultValues {
                 && methodElement.getParameters().isEmpty();
     }
 
-    public record DefaultValuePrototypeKind(TypeMirror type) implements PrototypeKind {
+    public record DefaultValuePrototypeKind(EhType type) implements PrototypeKind {
         @Override
         public CodeBlock.Builder generateCode(CodeGeneratorContext context) {
             throw new UnsupportedOperationException("Default value prototypes are not generated");

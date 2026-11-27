@@ -18,10 +18,7 @@ import java.util.function.Consumer;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import lombok.With;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
@@ -40,11 +37,15 @@ import org.tillerino.jagger.processor.features.*;
 import org.tillerino.jagger.processor.features.Converters.Converter;
 import org.tillerino.jagger.processor.features.Creators.Creator;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.features.References.Setup;
 import org.tillerino.jagger.processor.features.Verification.ProtoAndProps;
 import org.tillerino.jagger.processor.util.Accessor.WriteAccessor;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.ExprWrapper;
@@ -103,39 +104,39 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
             return new Converted(c);
         }
         detectSelfReferencingType();
-        if (type.getKind().isPrimitive()) {
-            return new Primitive((PrimitiveType) type);
+        if (type instanceof PrimitiveEhType pt) {
+            return new Primitive(pt);
         }
         Optional<Creator.Properties> jsonCreatorProperties = ctx.creators.findPropertiesStyle(this.type);
         if (jsonCreatorProperties.isPresent()) {
-            return new ObjectValue((DeclaredType) type, jsonCreatorProperties.get());
+            return new ObjectValue((DeclaredEhType) type, jsonCreatorProperties.get());
         }
         if (ctx.commonTypes.isBoxed(type)) {
-            return new Boxed(ctx.types.unboxedType(type));
+            return new Boxed(((DeclaredEhType) type).unboxed());
         }
         if (ctx.commonTypes.isString(type) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
             return new Text(ctx.commonTypes.isString(type) ? StringKind.STRING : StringKind.CHAR_ARRAY);
         }
-        if (ctx.commonTypes.isEnum(type)) {
-            return new EnumValue();
+        if (type.isEnum()) {
+            return new EnumValue((DeclaredEhType) type);
         }
-        if (type.getKind() == TypeKind.ARRAY) {
-            return new Array(ctx.commonTypes.getArrayComponentType(type));
+        if (type instanceof ArrayEhType array) {
+            return new Array(array.componentType());
         }
         if (ctx.commonTypes.isIterableOrArray(type)) {
             return new IterableValue(ctx.commonTypes.getComponentType(type, Iterable.class));
         }
-        if (ctx.commonTypes.isErasureAssignableTo(type, Map.class)) {
-            TypeMirror[] typeBindings = ctx.generics
-                    .recordTypeBindingsFor((DeclaredType) type, ctx.commonTypes.elem(Map.class))
-                    .values()
-                    .toArray(TypeMirror[]::new);
-            return new MapValue(typeBindings[0], typeBindings[1]);
+        if (type.erasure().isAssignableTo(ctx.commonTypes.type(Map.class))) {
+            List<EhType> typeArguments = ((DeclaredEhType) type).typeArguments();
+            if (typeArguments.isEmpty()) {
+                throw new ContextedRuntimeException("Raw map");
+            }
+            return new MapValue(typeArguments.get(0), typeArguments.get(1));
         }
-        if (type.getKind() == TypeKind.TYPEVAR) {
+        if (type instanceof TypeVar) {
             throw new ContextedRuntimeException("Missing deserializer for type variable " + type);
         }
-        if (!(type instanceof DeclaredType declaredType)) {
+        if (!(type instanceof DeclaredEhType declaredType)) {
             throw new ContextedRuntimeException("I don't know what to do with this type: " + type);
         }
         return new ObjectValue(declaredType, null);
@@ -176,7 +177,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         runWithContext("converter", converted, () -> nested.build(IF, nullable));
 
         Expr converterApplied = converted.c.converter().apply(replacementVar);
-        Expr nullChecked = converted.c.internalType().getKind().isPrimitive()
+        Expr nullChecked = converted.c.internalType() instanceof PrimitiveEhType
                         || converted.c().nullable()
                 ? converterApplied
                 : e(type, "$C != null ? $C : null", replacementVar, converterApplied);
@@ -184,14 +185,14 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         addStatement(lhs.assign(nullChecked));
     }
 
-    private LHS.Variable declareLhsVariable(TypeMirror replacementType, String name) {
+    private LHS.Variable declareLhsVariable(EhType replacementType, String name) {
         LHS.Variable converterArg = createLhsVariable(replacementType, name);
         addStatement(c("final $T $C", replacementType, converterArg));
         return converterArg;
     }
 
     private void resolveId(Branch branch, Setup setup) {
-        TypeMirror idType = setup.finalIdType(type, ctx);
+        EhType idType = setup.finalIdType(type, ctx);
         LHS.Variable idVar = declareLhsVariable(idType, "id");
 
         // We cannot call a delegator from this nested serializer or an else-branch is forced!
@@ -227,9 +228,9 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         }
     }
 
-    protected void readPrimitive(Branch branch, TypeMirror type) {
+    protected void readPrimitive(Branch branch, PrimitiveEhType type) {
         String typeName;
-        switch (type.getKind()) {
+        switch (type.kind()) {
             case BOOLEAN -> {
                 beginSafeNonObjectCase(branch, booleanCaseCondition());
                 typeName = "boolean";
@@ -240,7 +241,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
             }
             case FLOAT, DOUBLE -> {
                 beginSafeNonObjectCase(branch, stringCaseCondition());
-                readNumberFromString((PrimitiveType) type);
+                readNumberFromString(type);
                 beginSafeNonObjectCase(ELSE_IF, numberCaseCondition());
                 typeName = "number";
             }
@@ -248,9 +249,9 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                 beginSafeNonObjectCase(branch, stringCaseCondition());
                 typeName = "string";
             }
-            default -> throw new ContextedRuntimeException(type.getKind().toString());
+            default -> throw new ContextedRuntimeException(type.kind().toString());
         }
-        if (type.getKind() == TypeKind.CHAR) {
+        if (type.kind() == TypeKind.CHAR) {
             readCharFromString();
         } else {
             readPrimitive(type);
@@ -268,9 +269,9 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         endControlFlow();
     }
 
-    private void readNumberFromString(PrimitiveType type) {
+    private void readNumberFromString(PrimitiveEhType type) {
         Expr stringVar = readStringInstead();
-        TypeElement boxed = ctx.types.boxedClass(type);
+        DeclaredEhType boxed = type.boxed();
 
         beginControlFlow("if ($C.equals($S))", stringVar, "NaN");
         addStatement(lhs.assign("$T.NaN", boxed));
@@ -306,8 +307,8 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                     .build(branch, true);
         } else if (rt instanceof Text text) {
             readString(branch, text.kind());
-        } else if (rt instanceof EnumValue) {
-            readEnum(branch);
+        } else if (rt instanceof EnumValue enumValue) {
+            readEnum(branch, enumValue.enumType);
         } else if (rt instanceof Array array) {
             readArray(branch, array.componentType());
         } else if (rt instanceof IterableValue iterable) {
@@ -317,8 +318,8 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         } else if (rt instanceof ObjectValue object) {
             inGuardedObject(
                     branch,
-                    gen -> gen.readObject(object.creator(), (TypeElement)
-                            object.declaredType().asElement()));
+                    gen -> gen.readObject(
+                            object.creator(), object.declaredType().element()));
         } else {
             throw Exceptions.unexpected();
         }
@@ -330,10 +331,11 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         elseThrowUnexpected("string");
     }
 
-    private void readEnum(Branch branch) {
+    private void readEnum(Branch branch, DeclaredEhType enumType) {
         beginSafeNonObjectCase(branch, stringCaseCondition());
         {
-            String enumValuesField = generatedClass.getOrCreateEnumField(type).name();
+            String enumValuesField =
+                    generatedClass.getOrCreateEnumField(enumType).name();
             Expr enumVar = readStringInstead();
             beginControlFlow("if ($L.containsKey($C))", enumValuesField, enumVar);
             addStatement(lhs.assign("$L.get($C)", enumValuesField, enumVar));
@@ -344,12 +346,12 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         elseThrowUnexpected("string");
     }
 
-    private void readArray(Branch branch, TypeMirror componentType) {
+    private void readArray(Branch branch, EhType componentType) {
         beginSafeNonObjectCase(branch, arrayCaseCondition());
         {
-            TypeMirror rawComponentType = ctx.types.erasure(componentType);
-            TypeMirror rawRawComponentType =
-                    rawComponentType.getKind().isPrimitive() ? rawComponentType : ctx.commonTypes.object;
+            EhType rawComponentType = componentType.erasure();
+            EhType rawRawComponentType =
+                    rawComponentType.kind().isPrimitive() ? rawComponentType : ctx.commonTypes.object;
             code.add("// Like ArrayList\n");
             TypedVariable varName = createVariable(null, "array");
             addStatement(
@@ -357,10 +359,10 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                     rawRawComponentType,
                     varName,
                     EmptyArrays.class,
-                    rawRawComponentType.getKind().isPrimitive()
-                            ? rawRawComponentType.toString().toUpperCase()
+                    rawRawComponentType.kind().isPrimitive()
+                            ? rawRawComponentType.typeMirror().toString().toUpperCase()
                             : "OBJECT");
-            TypedVariable len = createVariable(ctx.types.getPrimitiveType(TypeKind.INT), "len");
+            TypedVariable len = createVariable(ctx.commonTypes.primitiveInt, "len");
             addStatement("int $C = 0", len);
             iterateOverElements();
             {
@@ -383,7 +385,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
             }
             endControlFlow(); // end of loop
             afterArray();
-            if (componentType.getKind() == TypeKind.TYPEVAR) {
+            if (componentType.kind() == TypeKind.TYPEVAR) {
                 Optional<Code> classParameter = ctx.generics.findClassParameter(prototype.method(), type);
                 if (classParameter.isEmpty()) {
                     throw new ContextedRuntimeException(
@@ -391,13 +393,13 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                                     + " Add a parameter Class<%s> to %s.".formatted(type, prototype));
                 }
                 addStatement(lhs.assign("$T.copyOf($C, $C, $C)", Arrays.class, varName, len, classParameter.get()));
-            } else if (ctx.types.isSameType(rawRawComponentType, rawComponentType)) {
+            } else if (rawRawComponentType.equals(rawComponentType)) {
                 addStatement(lhs.assign("$T.copyOf($C, $C)", Arrays.class, varName, len));
             } else {
                 addStatement(lhs.assign("$T.copyOf($C, $C, $T[].class)", Arrays.class, varName, len, rawComponentType));
             }
         }
-        if (componentType.getKind() == TypeKind.BYTE) {
+        if (componentType.kind() == TypeKind.BYTE) {
             beginSafeNonObjectCase(ELSE_IF, stringCaseCondition());
             Expr stringVar = readStringInstead();
             addStatement(lhs.assign("$T.getDecoder().decode($C)", Base64.class, stringVar));
@@ -405,10 +407,10 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         elseThrowUnexpected("array");
     }
 
-    private void readCollection(Branch branch, TypeMirror componentType) {
+    private void readCollection(Branch branch, EhType componentType) {
         beginSafeNonObjectCase(branch, arrayCaseCondition());
         {
-            TypeMirror collectionType = determineCollectionType();
+            EhType collectionType = determineCollectionType();
             Code containerVar = instantiateContainer(collectionType);
 
             iterateOverElements();
@@ -427,22 +429,24 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         elseThrowUnexpected("array");
     }
 
-    private TypeMirror determineCollectionType() {
-        TypeMirror rawType = ctx.types.erasure(type);
-        if (!((DeclaredType) rawType).asElement().getModifiers().contains(Modifier.ABSTRACT)) {
+    private EhType determineCollectionType() {
+        EhType rawType = type.erasure();
+        if (!((DeclaredEhType) rawType).element().getModifiers().contains(Modifier.ABSTRACT)) {
             return rawType;
-        } else if (ctx.commonTypes.isAssignable(rawType, Set.class)) {
-            return ctx.types.erasure(ctx.commonTypes.type(LinkedHashSet.class));
-        } else if (ctx.commonTypes.isAssignable(rawType, List.class)) {
-            return ctx.types.erasure(ctx.commonTypes.type(ArrayList.class));
-        } else if (ctx.commonTypes.isErasureAssignableTo(rawType, Map.class)) {
-            return ctx.types.erasure(ctx.commonTypes.type(LinkedHashMap.class));
+        } else if (rawType.isAssignableTo(ctx.commonTypes.type(Set.class))) {
+            return ctx.commonTypes.type(LinkedHashSet.class).erasure();
         } else {
-            throw new ContextedRuntimeException(type.toString());
+            if (rawType.isAssignableTo(ctx.commonTypes.type(List.class))) {
+                return ctx.commonTypes.type(ArrayList.class).erasure();
+            } else if (rawType.erasure().isAssignableTo(ctx.commonTypes.type(Map.class))) {
+                return ctx.commonTypes.type(LinkedHashMap.class).erasure();
+            } else {
+                throw new ContextedRuntimeException(type.typeMirror().toString());
+            }
         }
     }
 
-    private Code instantiateContainer(TypeMirror collectionType) {
+    private Code instantiateContainer(EhType collectionType) {
         if (lhs instanceof LHS.Variable v) {
             addStatement("$C = new $T<>()", v, collectionType);
             return v;
@@ -453,8 +457,8 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         }
     }
 
-    private void readMap(TypeMirror keyType, TypeMirror valueType) {
-        TypeMirror mapType = determineCollectionType();
+    private void readMap(EhType keyType, EhType valueType) {
+        EhType mapType = determineCollectionType();
         Code mapVar = instantiateContainer(mapType);
         iterateOverFields();
         {
@@ -474,7 +478,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
     }
 
     /** Converts the map key string into the actual key type. Mirrors the writer's map key handling. */
-    private Code getMapKey(TypeMirror keyType, TypedVariable keyString) {
+    private Code getMapKey(EhType keyType, TypedVariable keyString) {
         AnyConfig mapKeyConfig = new AnyConfig(
                         List.of(new InstantiatedProperty<>(
                                 Delegation.DELEGATE_FROM, LocationKind.PROPERTY, false, "map key")),
@@ -485,14 +489,14 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         if (keyReadType instanceof Text text && text.kind() == StringKind.STRING) {
             return keyString;
         } else if (keyReadType instanceof Boxed) {
-            if (ctx.types.isSameType(keyType, ctx.commonTypes.boxedChar)) {
+            if (keyType.equals(ctx.commonTypes.boxedChar)) {
                 return e(keyType, "$T.toCharacter($C)", CharacterHelper.class, keyString);
             }
             return e(keyType, "$T.valueOf($C)", keyType, keyString);
         } else if (keyReadType instanceof Converted converted && ctx.commonTypes.isString(converted.c.externalType())) {
             return converted.c.converter().apply(keyString);
-        } else if (keyReadType instanceof EnumValue) {
-            return Enums.deserializationCode(generatedClass, keyType, keyString);
+        } else if (keyReadType instanceof EnumValue enumValue) {
+            return Enums.deserializationCode(generatedClass, enumValue.enumType, keyString);
         }
 
         throw new ContextedRuntimeException("Map keys must be deserialized from strings")
@@ -558,7 +562,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                 throw Exceptions.unexpected();
             }
             alreadyOpen.set(contextParameter().map(contextParameter -> {
-                TypedVariable ao = createVariable(ctx.types.getPrimitiveType(TypeKind.BOOLEAN), "objectOpen");
+                TypedVariable ao = createVariable(ctx.commonTypes.primitiveBoolean, "objectOpen");
                 addStatement("boolean $C = $C.isObjectOpen(true)", ao, contextParameter);
                 return ao;
             }));
@@ -611,13 +615,13 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                     .findPropertiesStyle(nested.type)
                     .ifPresentOrElse(
                             c -> nested.readCreator(c.method()),
-                            () -> nested.readObjectFields((TypeElement) ((DeclaredType) nested.type).asElement()));
+                            () -> nested.readObjectFields(((DeclaredEhType) nested.type).element()));
         }
     }
 
     void readObjectFields(TypeElement element) {
         if (element.getKind() == ElementKind.RECORD) {
-            Map<TypeVar, TypeMirror> typeBindings = ctx.generics.recordTypeBindings((DeclaredType) type);
+            Map<TypeVar, EhType> typeBindings = ((DeclaredEhType) type).typeBindings();
             InstantiatedMethod instantiatedConstructor = ctx.generics
                     .instantiateMethod(
                             ElementFilter.constructorsIn(element.getEnclosedElements())
@@ -715,7 +719,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         Optional<Setup> referencesSetup = ctx.references.resolveSetup(config, contextParameter());
         TypedVariable idVar = referencesSetup
                 .map(setup -> {
-                    TypeMirror idType = setup.finalIdType(type, ctx);
+                    EhType idType = setup.finalIdType(type, ctx);
                     TypedVariable variable = createVariable(idType, "id");
                     addStatement("$T $C = null", idType, variable);
                     return variable;
@@ -819,7 +823,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         Map<String, TypedVariable> propertyPresentByCanonicalName = requiredProperties.stream()
                 .collect(toMap(
                         p -> p.canonicalName,
-                        p -> createVariable(ctx.types.getPrimitiveType(TypeKind.BOOLEAN), p.canonicalName + "Present"),
+                        p -> createVariable(ctx.commonTypes.primitiveBoolean, p.canonicalName + "Present"),
                         (x, y) -> {
                             throw Exceptions.unexpected();
                         },
@@ -842,7 +846,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         }
     }
 
-    private LHS.Variable createLhsVariable(TypeMirror type, String name) {
+    private LHS.Variable createLhsVariable(EhType type, String name) {
         TypedVariable stringVar = createVariable(type, name);
         return new LHS.Variable(type, stringVar);
     }
@@ -863,7 +867,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
 
     protected abstract Code nullCaseCondition();
 
-    protected abstract void readPrimitive(TypeMirror type);
+    protected abstract void readPrimitive(EhType type);
 
     protected abstract void readString(StringKind stringKind);
 
@@ -911,9 +915,9 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
 
     /** Left-hand side of the deserialization process. */
     protected sealed interface LHS {
-        TypeMirror internalType();
+        EhType internalType();
 
-        LHS withInternalType(TypeMirror typeMirror);
+        LHS withInternalType(EhType typeMirror);
 
         default Code assign(String string, Object... args) {
             return assign(c(string, args));
@@ -970,80 +974,80 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
             };
         }
 
-        record Return(@With TypeMirror internalType) implements LHS {}
+        record Return(@With EhType internalType) implements LHS {}
 
         final class Variable extends ExprWrapper<Variable> implements LHS {
-            private final TypeMirror internalType;
+            private final EhType internalType;
 
-            private Variable(TypeMirror internalType, Expr wrapped) {
+            private Variable(EhType internalType, Expr wrapped) {
                 super(wrapped, e -> new Variable(internalType, e));
                 this.internalType = internalType;
             }
 
             @Override
-            public TypeMirror internalType() {
+            public EhType internalType() {
                 return internalType;
             }
 
             @Override
-            public LHS withInternalType(TypeMirror typeMirror) {
+            public LHS withInternalType(EhType typeMirror) {
                 return new Variable(typeMirror, wrapped);
             }
         }
 
-        record Array(@With TypeMirror internalType, Code arrayVar, TypedVariable indexVar) implements LHS {}
+        record Array(@With EhType internalType, Code arrayVar, TypedVariable indexVar) implements LHS {}
 
-        record Collection(@With TypeMirror internalType, Code variable) implements LHS {}
+        record Collection(@With EhType internalType, Code variable) implements LHS {}
 
-        record Map(@With TypeMirror internalType, Code mapVar, Code keyVar) implements LHS {}
+        record Map(@With EhType internalType, Code mapVar, Code keyVar) implements LHS {}
 
         final class Field extends ExprWrapper<Field> implements LHS {
-            private final TypeMirror internalType;
+            private final EhType internalType;
 
-            Field(TypeMirror internalType, Expr wrapped) {
+            Field(EhType internalType, Expr wrapped) {
                 super(wrapped, e -> new Field(internalType, e));
                 this.internalType = internalType;
             }
 
             @Override
-            public TypeMirror internalType() {
+            public EhType internalType() {
                 return internalType;
             }
 
             @Override
-            public LHS withInternalType(TypeMirror typeMirror) {
+            public LHS withInternalType(EhType typeMirror) {
                 return new Field(typeMirror, wrapped);
             }
         }
 
-        record Setter(@With TypeMirror internalType, Code objectVar, String methodName) implements LHS {}
+        record Setter(@With EhType internalType, Code objectVar, String methodName) implements LHS {}
     }
 
     protected sealed interface ReadType {
         record Delegated(Delegatee delegatee) implements ReadType {}
 
-        record Primitive(PrimitiveType pt) implements ReadType {}
+        record Primitive(PrimitiveEhType pt) implements ReadType {}
 
         /** The value is converted after reading. The converter is applied to the nested value. */
         record Converted(Converter c) implements ReadType {}
 
         /** A boxed primitive that is read as its {@code unboxed} primitive type. */
-        record Boxed(PrimitiveType unboxed) implements ReadType {}
+        record Boxed(PrimitiveEhType unboxed) implements ReadType {}
 
         /** A {@link String} or {@code char[]} read from a string. */
         record Text(StringKind kind) implements ReadType {}
 
-        record EnumValue() implements ReadType {}
+        record EnumValue(DeclaredEhType enumType) implements ReadType {}
 
-        record Array(TypeMirror componentType) implements ReadType {}
+        record Array(EhType componentType) implements ReadType {}
 
-        record IterableValue(TypeMirror componentType) implements ReadType {}
+        record IterableValue(EhType componentType) implements ReadType {}
 
-        record MapValue(TypeMirror keyType, TypeMirror valueType) implements ReadType {}
+        record MapValue(EhType keyType, EhType valueType) implements ReadType {}
 
         /** A declared type read from an object, using the given creator if present. */
         record ObjectValue(
-                DeclaredType declaredType, @Nullable Creator.Properties creator) implements ReadType {}
+                DeclaredEhType declaredType, @Nullable Creator.Properties creator) implements ReadType {}
     }
 
     protected record Props(

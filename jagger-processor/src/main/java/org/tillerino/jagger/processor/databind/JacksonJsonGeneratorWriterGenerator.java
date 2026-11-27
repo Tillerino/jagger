@@ -1,13 +1,13 @@
 package org.tillerino.jagger.processor.databind;
 
 import java.util.List;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class JacksonJsonGeneratorWriterGenerator extends AbstractWriterGenerator<JacksonJsonGeneratorWriterGenerator> {
@@ -19,7 +19,7 @@ public class JacksonJsonGeneratorWriterGenerator extends AbstractWriterGenerator
     }
 
     protected JacksonJsonGeneratorWriterGenerator(
-            TypeMirror type,
+            EhType type,
             JacksonJsonGeneratorWriterGenerator parent,
             LHS lhs,
             RHS rhs,
@@ -71,19 +71,19 @@ public class JacksonJsonGeneratorWriterGenerator extends AbstractWriterGenerator
     }
 
     @Override
-    public void writePrimitive(PrimitiveType typeMirror) {
+    protected void writePrimitive(PrimitiveEhType type) {
         if (lhs instanceof Member f) {
-            if (typeMirror.getKind() == TypeKind.BOOLEAN) {
+            if (type.kind() == TypeKind.BOOLEAN) {
                 addStatement("$C.writeBooleanProperty($C, $C)", generatorVariable, f, rhs);
-            } else if (typeMirror.getKind() == TypeKind.CHAR) {
+            } else if (type.kind() == TypeKind.CHAR) {
                 addStatement("$C.writeStringProperty($C, String.valueOf($C))", generatorVariable, f, rhs);
             } else {
                 addStatement("$C.writeNumberProperty($C, $C)", generatorVariable, f, rhs);
             }
         } else {
-            if (typeMirror.getKind() == TypeKind.BOOLEAN) {
+            if (type.kind() == TypeKind.BOOLEAN) {
                 addStatement("$C.writeBoolean($C)", generatorVariable, rhs);
-            } else if (typeMirror.getKind() == TypeKind.CHAR) {
+            } else if (type.kind() == TypeKind.CHAR) {
                 addStatement("$C.writeString(String.valueOf($C))", generatorVariable, rhs);
             } else {
                 addStatement("$C.writeNumber($C)", generatorVariable, rhs);
@@ -121,7 +121,7 @@ public class JacksonJsonGeneratorWriterGenerator extends AbstractWriterGenerator
 
     @Override
     protected JacksonJsonGeneratorWriterGenerator nest(
-            TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
+            EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
         return new JacksonJsonGeneratorWriterGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 }

@@ -1,5 +1,6 @@
 package org.tillerino.jagger.processor.features;
 
+import static java.util.Optional.of;
 import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
@@ -8,22 +9,18 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
-import javax.lang.model.type.*;
-import javax.lang.model.util.AbstractTypeVisitor14;
 import javax.lang.model.util.ElementFilter;
-import javax.lang.model.util.Types;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
-import org.tillerino.jagger.processor.util.Code;
-import org.tillerino.jagger.processor.util.Expr;
+import org.tillerino.jagger.processor.util.*;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
-import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.InstantiatedVariable;
-import org.tillerino.jagger.processor.util.RebuildingTypeVisitor;
 
 public class Generics {
     protected final JaggerContext ctx;
@@ -32,72 +29,21 @@ public class Generics {
         this.ctx = ctx;
     }
 
-    public Map<TypeVar, TypeMirror> recordTypeBindings(DeclaredType d) {
-        Map<TypeVar, TypeMirror> map = new LinkedHashMap<>();
-        for (int i = 0; i < d.getTypeArguments().size(); i++) {
-            TypeMirror type =
-                    ((TypeElement) d.asElement()).getTypeParameters().get(i).asType();
-            if (type instanceof TypeVariable tVar) {
-                map.put(TypeVar.of(tVar), d.getTypeArguments().get(i));
-            }
-        }
-        return map;
-    }
-
-    /** @return null if the super type is not a super type of d */
-    public Map<TypeVar, TypeMirror> recordTypeBindingsFor(DeclaredType d, TypeElement superType) {
-        if (d.asElement().equals(superType)) {
-            Map<TypeVar, TypeMirror> bindings = new LinkedHashMap<>();
-            for (int i = 0; i < superType.getTypeParameters().size(); i++) {
-                TypeVariable typeVariable =
-                        (TypeVariable) superType.getTypeParameters().get(i).asType();
-                String name = typeVariable.asElement().getSimpleName().toString();
-                bindings.put(new TypeVar(superType, name), d.getTypeArguments().get(i));
-            }
-            return bindings;
-        }
-
-        for (DeclaredType d2 : Polymorphism.directSupertypes(d, ctx)) {
-            Map<TypeVar, TypeMirror> superTypeBindings = recordTypeBindingsFor(d2, superType);
-            if (superTypeBindings != null) {
-                return superTypeBindings;
-            }
-        }
-
-        return null;
-    }
-
-    public TypeMirror applyTypeBindings(TypeMirror t, Map<TypeVar, TypeMirror> bindings) {
-        return t.accept(
-                new RebuildingTypeVisitor() {
-                    @Override
-                    public TypeMirror visitTypeVariable(TypeVariable t, Types types) {
-                        return bindings.getOrDefault(TypeVar.of(t), t);
-                    }
-                },
-                ctx.types);
-    }
-
-    public InstantiatedVariable applyTypeBindings(InstantiatedVariable v, Map<TypeVar, TypeMirror> bindings) {
+    public InstantiatedVariable applyTypeBindings(InstantiatedVariable v, Map<TypeVar, EhType> bindings) {
         return new InstantiatedVariable(
-                v.elem(),
-                applyTypeBindings(v.type(), bindings),
-                v.name(),
-                v.config(),
-                new AtomicReference<>(),
-                v.ctx());
+                v.elem(), v.type().applyTypeBindings(bindings), v.name(), v.config(), new AtomicReference<>(), v.ctx());
     }
 
     public List<InstantiatedVariable> applyTypeBindingsToAll(
-            List<InstantiatedVariable> v, Map<TypeVar, TypeMirror> bindings) {
+            List<InstantiatedVariable> v, Map<TypeVar, EhType> bindings) {
         return v.stream().map(p -> applyTypeBindings(p, bindings)).toList();
     }
 
     public InstantiatedMethod applyTypeBindings(
-            InstantiatedMethod instantiatedMethod, Map<TypeVar, TypeMirror> typeBindings) {
+            InstantiatedMethod instantiatedMethod, Map<TypeVar, EhType> typeBindings) {
         List<InstantiatedVariable> newParameters =
                 applyTypeBindingsToAll(instantiatedMethod.parameters(), typeBindings);
-        TypeMirror newReturnType = applyTypeBindings(instantiatedMethod.returnType(), typeBindings);
+        EhType newReturnType = instantiatedMethod.returnType().applyTypeBindings(typeBindings);
         Set<TypeVar> methodTypeVars = new LinkedHashSet<>(instantiatedMethod.freeTypeVars());
         methodTypeVars.removeAll(typeBindings.keySet());
         return new InstantiatedMethod(
@@ -110,32 +56,32 @@ public class Generics {
                 ctx);
     }
 
-    public List<InstantiatedMethod> instantiateMethods(TypeMirror tm, @Nullable LocationKind locationKind) {
-        if (!(tm instanceof DeclaredType d)) {
+    public List<InstantiatedMethod> instantiateMethods(EhType tm, @Nullable LocationKind locationKind) {
+        if (!(tm instanceof DeclaredEhType d)) {
             return List.of();
         }
         // TODO: do this eagerly, since it is probably not too cheap
         List<InstantiatedMethod> methods = new ArrayList<>();
-        Map<TypeVar, TypeMirror> typeVariableMapping = recordTypeBindings(d);
-        for (ExecutableElement method : ElementFilter.methodsIn(d.asElement().getEnclosedElements())) {
+        Map<TypeVar, EhType> typeVariableMapping = d.typeBindings();
+        for (ExecutableElement method : ElementFilter.methodsIn(d.element().getEnclosedElements())) {
             methods.add(instantiateMethod(method, typeVariableMapping, locationKind));
         }
         return methods;
     }
 
     public List<InstantiatedMethod> instantiateAllMethodsFromTypeHierarchy(
-            TypeMirror tm, @Nullable LocationKind locationKind) {
-        if (!(tm instanceof DeclaredType d)) {
+            EhType tm, @Nullable LocationKind locationKind) {
+        if (!(tm instanceof DeclaredEhType d)) {
             return List.of();
         }
         List<InstantiatedMethod> methods = new ArrayList<>();
         // also organize by name to prevent guaranteed quadratic override checking
         Map<String, List<InstantiatedMethod>> methodsByName = new LinkedHashMap<>();
-        Polymorphism.typeHierarchyBfs(d, ctx, supertype -> {
-            Map<TypeVar, TypeMirror> typeBindings = recordTypeBindings(supertype);
+        Polymorphism.typeHierarchyBfs(d, supertype -> {
+            Map<TypeVar, EhType> typeBindings = supertype.typeBindings();
             methodLoop:
             for (ExecutableElement method :
-                    ElementFilter.methodsIn(supertype.asElement().getEnclosedElements())) {
+                    ElementFilter.methodsIn(supertype.element().getEnclosedElements())) {
                 InstantiatedMethod e = instantiateMethod(method, typeBindings, locationKind);
                 List<InstantiatedMethod> methodsWithSameName =
                         methodsByName.computeIfAbsent(e.name(), __ -> new ArrayList<>());
@@ -153,25 +99,26 @@ public class Generics {
     }
 
     public InstantiatedMethod instantiateMethod(
-            ExecutableElement methodElement,
-            Map<TypeVar, TypeMirror> typeBindings,
-            @Nullable LocationKind locationKind) {
+            ExecutableElement methodElement, Map<TypeVar, EhType> typeBindings, @Nullable LocationKind locationKind) {
         List<InstantiatedVariable> parameters = new ArrayList<>();
         for (VariableElement p : methodElement.getParameters()) {
+            EhType t = EhType.from(p.asType(), ctx);
             InstantiatedVariable instantiatedVariable = new InstantiatedVariable(
                     p,
-                    applyTypeBindings(p.asType(), typeBindings),
+                    t.applyTypeBindings(typeBindings),
                     p.getSimpleName().toString(),
                     AnyConfig.create(p, LocationKind.PROPERTY, ctx),
                     new AtomicReference<>(),
                     ctx);
             parameters.add(instantiatedVariable);
         }
-        Set<TypeVar> declaredTypeVars =
-                methodElement.getTypeParameters().stream().map(TypeVar::of).collect(Collectors.toUnmodifiableSet());
+        Set<TypeVar> declaredTypeVars = methodElement.getTypeParameters().stream()
+                .map(tp -> EhType.TypeVar.of(tp, ctx))
+                .collect(Collectors.toUnmodifiableSet());
+        EhType t = EhType.from(methodElement.getReturnType(), ctx);
         return new InstantiatedMethod(
                 methodElement.getSimpleName().toString(),
-                applyTypeBindings(methodElement.getReturnType(), typeBindings),
+                t.applyTypeBindings(typeBindings),
                 parameters,
                 methodElement,
                 declaredTypeVars,
@@ -185,33 +132,31 @@ public class Generics {
      * @param typeBindings is modified by the (recursive) call
      */
     public boolean typeBindingsSatisfyingEquality(
-            TypeMirror actualType,
-            TypeMirror candidateType,
-            Map<TypeVar, TypeMirror> typeBindings,
+            EhType actualType,
+            EhType candidateType,
+            Map<TypeVar, EhType> typeBindings,
             Set<TypeVar> freeTypeVariables,
             boolean assignPrimitives) {
-        if (ctx.types.isSameType(actualType, candidateType)) {
+        if (actualType.equals(candidateType)) {
             return true;
         }
-        if ((actualType instanceof DeclaredType actualDeclared)
-                && (candidateType instanceof DeclaredType candidateDeclared)) {
+        if ((actualType instanceof DeclaredEhType actualDeclared)
+                && (candidateType instanceof DeclaredEhType candidateDeclared)) {
             // compare raw type
-            if (!ctx.types.isSameType(
-                    actualDeclared.asElement().asType(),
-                    candidateDeclared.asElement().asType())) {
+            if (!actualDeclared.element().equals(candidateDeclared.element())) {
                 return false;
             }
 
-            if (actualDeclared.getTypeArguments().isEmpty()
-                    || candidateDeclared.getTypeArguments().isEmpty()) {
+            if (actualDeclared.typeArguments().isEmpty()
+                    || candidateDeclared.typeArguments().isEmpty()) {
                 // if either is raw
                 return true;
             }
 
-            for (int i = 0; i < actualDeclared.getTypeArguments().size(); i++) {
+            for (int i = 0; i < actualDeclared.typeArguments().size(); i++) {
                 if (!typeBindingsSatisfyingEquality(
-                        actualDeclared.getTypeArguments().get(i),
-                        candidateDeclared.getTypeArguments().get(i),
+                        actualDeclared.typeArguments().get(i),
+                        candidateDeclared.typeArguments().get(i),
                         typeBindings,
                         freeTypeVariables,
                         false)) {
@@ -220,26 +165,25 @@ public class Generics {
             }
             return true;
         }
-        if ((actualType instanceof ArrayType actualArray) && (candidateType instanceof ArrayType candidateArray)) {
+        if ((actualType instanceof ArrayEhType actualArray) && (candidateType instanceof ArrayEhType candidateArray)) {
             return typeBindingsSatisfyingEquality(
-                    actualArray.getComponentType(),
-                    candidateArray.getComponentType(),
+                    actualArray.componentType(),
+                    candidateArray.componentType(),
                     typeBindings,
                     freeTypeVariables,
                     assignPrimitives);
         }
-        if (candidateType instanceof TypeVariable candidateVar) {
-            TypeVar candidate = TypeVar.of(candidateVar);
-            if (typeBindings.containsKey(candidate)) {
-                return ctx.types.isSameType(typeBindings.get(candidate), actualType);
+        if (candidateType instanceof TypeVar candidateVar) {
+            if (typeBindings.containsKey(candidateVar)) {
+                return Objects.equals(typeBindings.get(candidateVar), actualType);
             }
-            if (!freeTypeVariables.contains(candidate)) {
+            if (!freeTypeVariables.contains(candidateVar)) {
                 return false;
             }
-            if (actualType.getKind().isPrimitive() && !assignPrimitives) {
+            if (actualType.kind().isPrimitive() && !assignPrimitives) {
                 return false;
             }
-            typeBindings.put(candidate, actualType);
+            typeBindings.put(candidateVar, actualType);
             return true;
         }
         return false;
@@ -248,20 +192,19 @@ public class Generics {
     public Optional<Expr> getOrCreateLambda(
             JaggerPrototype caller,
             GeneratedClass callingClass,
-            TypeMirror targetType,
+            EhType targetType,
             Delegatee delegatee,
             Set<String> avn) {
         return isFunctionalInterface(targetType)
                 .flatMap(fi -> instantiateFunctionalInterface(caller, callingClass, fi, delegatee, avn));
     }
 
-    Optional<FunctionalInterface> isFunctionalInterface(TypeMirror functionalInterface) {
-        if (!(functionalInterface instanceof DeclaredType d)) {
+    Optional<FunctionalInterface> isFunctionalInterface(EhType functionalInterface) {
+        if (!(functionalInterface instanceof DeclaredEhType d)) {
             return Optional.empty();
         }
 
-        TypeElement typeElement = (TypeElement) d.asElement();
-        if (!typeElement.getKind().isInterface()) {
+        if (!d.element().getKind().isInterface()) {
             return Optional.empty();
         }
 
@@ -285,7 +228,7 @@ public class Generics {
     }
 
     private Optional<Expr> createMethodReference(
-            TypeMirror functionalInterface, InstantiatedMethod singleMethod, Delegatee callee) {
+            EhType functionalInterface, InstantiatedMethod singleMethod, Delegatee callee) {
         if (!callee.method().hasSameSignature(singleMethod)) {
             return Optional.empty();
         }
@@ -298,7 +241,7 @@ public class Generics {
     }
 
     private Optional<Expr> createLambda(
-            TypeMirror functionalInterface,
+            EhType functionalInterface,
             InstantiatedMethod singleMethod,
             JaggerPrototype caller,
             GeneratedClass callingClass,
@@ -349,91 +292,15 @@ public class Generics {
     }
 
     /** Finds a parameter of type {@code Class<T>} on the method. */
-    public Optional<Code> findClassParameter(InstantiatedMethod method, TypeMirror t) {
-        DeclaredType classOfT = ctx.types.getDeclaredType(ctx.commonTypes.classElement, t);
+    public Optional<Code> findClassParameter(InstantiatedMethod method, EhType t) {
+        EhType classOfT = new DeclaredEhType(null, ctx.commonTypes.classElement, List.of(t), ctx);
         for (InstantiatedVariable parameter : method.parameters()) {
-            if (ctx.types.isSameType(parameter.type(), classOfT)) {
-                return Optional.of(parameter);
+            if (parameter.type().equals(classOfT)) {
+                return of(parameter);
             }
         }
         return Optional.empty();
     }
 
-    /** Determines if there can be a {@code Class<T>} for a type T. */
-    public static boolean canBeClass(TypeMirror t) {
-        return t.accept(
-                new AbstractTypeVisitor14<>() {
-
-                    @Override
-                    public Boolean visitPrimitive(PrimitiveType t, Boolean aBoolean) {
-                        return true;
-                    }
-
-                    @Override
-                    public Boolean visitNull(NullType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitArray(ArrayType t, Boolean aBoolean) {
-                        return t.getComponentType().accept(this, true);
-                    }
-
-                    @Override
-                    public Boolean visitDeclared(DeclaredType t, Boolean aBoolean) {
-                        return t.asElement() != null && t.getTypeArguments().isEmpty();
-                    }
-
-                    @Override
-                    public Boolean visitError(ErrorType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitTypeVariable(TypeVariable t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitWildcard(WildcardType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitExecutable(ExecutableType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitNoType(NoType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitUnion(UnionType t, Boolean aBoolean) {
-                        return false;
-                    }
-
-                    @Override
-                    public Boolean visitIntersection(IntersectionType t, Boolean aBoolean) {
-                        return false;
-                    }
-                },
-                true);
-    }
-
-    /** Required since {@link TypeVariable} and its corresponding element do not implement hashCode and equals? */
-    public record TypeVar(Element owner, String name) {
-        public static TypeVar of(TypeVariable t) {
-            return new TypeVar(
-                    t.asElement().getEnclosingElement(),
-                    t.asElement().getSimpleName().toString());
-        }
-
-        public static TypeVar of(TypeParameterElement t) {
-            return of((TypeVariable) t.asType());
-        }
-    }
-
-    record FunctionalInterface(TypeMirror type, InstantiatedMethod method) {}
+    record FunctionalInterface(EhType type, InstantiatedMethod method) {}
 }

@@ -3,9 +3,7 @@ package org.tillerino.jagger.processor.features;
 import java.util.*;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.GeneratedClass;
@@ -15,7 +13,9 @@ import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.features.Converters.Converter;
 import org.tillerino.jagger.processor.features.Converters.ConverterPrototypeKind;
 import org.tillerino.jagger.processor.features.Converters.Direction;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
@@ -30,13 +30,13 @@ public class Creators {
         this.ctx = ctx;
     }
 
-    private Optional<Creator> findJsonCreatorMethod(TypeMirror tm) {
-        if (!(tm instanceof DeclaredType dt)) {
+    private Optional<Creator> findJsonCreatorMethod(EhType tm) {
+        if (!(tm instanceof DeclaredEhType dt)) {
             return Optional.empty();
         }
-        Map<TypeVar, TypeMirror> typeBindings = ctx.generics.recordTypeBindings(dt);
+        Map<TypeVar, EhType> typeBindings = dt.typeBindings();
         for (ExecutableElement constructor :
-                ElementFilter.constructorsIn(dt.asElement().getEnclosedElements())) {
+                ElementFilter.constructorsIn(dt.element().getEnclosedElements())) {
             Optional<JsonCreatorMode> annotation = jsonCreatorType(constructor);
             if (annotation.isEmpty()) {
                 continue;
@@ -47,7 +47,7 @@ public class Creators {
                             .instantiateMethod(constructor, typeBindings, LocationKind.CREATOR)
                             .withReturnType(tm)));
         }
-        for (ExecutableElement method : ElementFilter.methodsIn(dt.asElement().getEnclosedElements())) {
+        for (ExecutableElement method : ElementFilter.methodsIn(dt.element().getEnclosedElements())) {
             Optional<JsonCreatorMode> annotation = jsonCreatorType(method);
             if (annotation.isEmpty()
                     || method.getReturnType().getKind() == TypeKind.VOID
@@ -58,7 +58,7 @@ public class Creators {
             // Need to infer from return type.
             InstantiatedMethod methodWithTypeTypeVars =
                     ctx.generics.instantiateMethod(method, typeBindings, LocationKind.CREATOR);
-            Map<TypeVar, TypeMirror> methodTypeVars = new LinkedHashMap<>();
+            Map<TypeVar, EhType> methodTypeVars = new LinkedHashMap<>();
             if (!ctx.generics.typeBindingsSatisfyingEquality(
                     tm,
                     methodWithTypeTypeVars.returnType(),
@@ -83,7 +83,7 @@ public class Creators {
     }
 
     public Optional<Converter> findConverterStyle(
-            TypeMirror targetType, JaggerPrototype caller, GeneratedClass generatedClass, Set<String> avn) {
+            EhType targetType, JaggerPrototype caller, GeneratedClass generatedClass, Set<String> avn) {
         return findJsonCreatorMethod(targetType)
                 .filter(Creator.Converter.class::isInstance)
                 .map(creator -> {
@@ -99,27 +99,26 @@ public class Creators {
                 });
     }
 
-    public Optional<Creator.Properties> findPropertiesStyle(TypeMirror type) {
+    public Optional<Creator.Properties> findPropertiesStyle(EhType type) {
         return findJsonCreatorMethod(type)
                 .filter(Creator.Properties.class::isInstance)
                 .map(Creator.Properties.class::cast);
     }
 
-    public Optional<Converter> findJsonValueMethod(TypeMirror dtoType) {
-        if (!(dtoType instanceof DeclaredType dt) || !dt.getTypeArguments().isEmpty()) {
+    public Optional<Converter> findJsonValueMethod(EhType dtoType) {
+        if (!(dtoType instanceof DeclaredEhType dt) || !dt.typeArguments().isEmpty()) {
             return doFindJsonValueMethod(dtoType);
         }
-        return jsonValueMethodCache.computeIfAbsent(
-                (TypeElement) dt.asElement(), dtoType1 -> doFindJsonValueMethod(dtoType));
+        return jsonValueMethodCache.computeIfAbsent(dt.element(), dtoType1 -> doFindJsonValueMethod(dtoType));
     }
 
-    private Optional<Converter> doFindJsonValueMethod(TypeMirror dtoType) {
-        return Polymorphism.typeHierarchyBfs(dtoType, ctx, type -> {
+    private Optional<Converter> doFindJsonValueMethod(EhType dtoType) {
+        return Polymorphism.typeHierarchyBfs(dtoType, type -> {
             for (InstantiatedMethod method : ctx.generics.instantiateMethods(type, LocationKind.BLUEPRINT)) {
                 if (method.findAnnotation("com.fasterxml.jackson.annotation.JsonValue")
                                 .isPresent()
                         && method.parameters().isEmpty()
-                        && method.returnType().getKind() != TypeKind.VOID) {
+                        && method.returnType().kind() != TypeKind.VOID) {
                     return Optional.of(new Converter(
                             method::call, method.unaryOperatorReference(), dtoType, method.returnType(), false));
                 }

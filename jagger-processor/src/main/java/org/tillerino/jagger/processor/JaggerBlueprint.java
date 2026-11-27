@@ -3,12 +3,11 @@ package org.tillerino.jagger.processor;
 import java.util.*;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
-import org.tillerino.jagger.processor.features.Polymorphism;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.FullyQualifiedName.FullyQualifiedClassName;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 
@@ -18,44 +17,31 @@ public final class JaggerBlueprint {
     public final TypeElement typeElement;
     public final List<JaggerPrototype> prototypes = new ArrayList<>();
     public final AnyConfig config;
-    public final Map<TypeVar, TypeMirror> typeBindings;
     public final JaggerContext ctx;
 
     private JaggerBlueprint(
-            FullyQualifiedClassName className,
-            TypeElement typeElement,
-            AnyConfig config,
-            Map<TypeVar, TypeMirror> typeBindings,
-            JaggerContext ctx) {
+            FullyQualifiedClassName className, TypeElement typeElement, AnyConfig config, JaggerContext ctx) {
         this.className = className;
         this.typeElement = typeElement;
         this.config = config;
-        this.typeBindings = typeBindings;
         this.ctx = ctx;
     }
 
-    public static JaggerBlueprint of(TypeMirror type, JaggerContext ctx) {
-        TypeElement element = (TypeElement) ctx.types.asElement(type);
+    public static JaggerBlueprint of(EhType type, JaggerContext ctx) {
+        TypeElement element = ((DeclaredEhType) type).element();
         if (!ctx.classesCompiledByUs.contains(element)) {
             TypeElement impl = ctx.elements.getTypeElement(
                     FullyQualifiedClassName.of(element).impl().importName());
             if (impl != null) {
                 element = impl;
-                type = impl.asType();
+                type = EhType.from(impl.asType(), ctx);
             }
         }
-
-        Map<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
-        Polymorphism.typeHierarchyBfs(type, ctx, t -> {
-            typeBindings.putAll(ctx.generics.recordTypeBindings(t));
-            return Optional.empty();
-        });
 
         JaggerBlueprint blueprint = new JaggerBlueprint(
                 FullyQualifiedClassName.of(element),
                 element,
                 AnyConfig.create(element, LocationKind.BLUEPRINT, ctx),
-                typeBindings,
                 ctx);
 
         for (InstantiatedMethod method :

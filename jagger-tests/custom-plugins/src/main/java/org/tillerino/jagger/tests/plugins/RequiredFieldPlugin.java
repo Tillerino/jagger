@@ -6,7 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.GeneratedClass.RequiredField;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.ConfigProperty;
@@ -18,6 +17,7 @@ import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationValueWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 
 /** This is a test plugin to check if requiring fields works. */
@@ -31,7 +31,7 @@ public class RequiredFieldPlugin implements JaggerPlugin {
     @Override
     public void configure(JaggerContext ctx) {
 
-        ConfigProperty<TypeMirror> property = new ConfigProperty<>(
+        ConfigProperty<EhType> property = new ConfigProperty<>(
                 "property",
                 List.of(LocationKind.BLUEPRINT),
                 ctx.commonTypes.object,
@@ -41,7 +41,7 @@ public class RequiredFieldPlugin implements JaggerPlugin {
                 property,
                 new AnnotationConfigPropertyRetriever<>(
                         RequireField.class.getCanonicalName(),
-                        ann -> ann.method("value", false).map(AnnotationValueWrapper::asTypeMirror)));
+                        ann -> ann.method("value", false).map(AnnotationValueWrapper::asType)));
 
         ctx.register(new PrototypeDetector() {
             @Override

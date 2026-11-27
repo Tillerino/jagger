@@ -14,8 +14,8 @@ import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 
 /**
  * Need this to instantiate generics.
@@ -24,7 +24,7 @@ import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
  */
 public record InstantiatedMethod(
         String name,
-        @With TypeMirror returnType,
+        @With EhType returnType,
         List<InstantiatedVariable> parameters,
         ExecutableElement element,
         Set<TypeVar> freeTypeVars,
@@ -81,66 +81,46 @@ public record InstantiatedMethod(
     }
 
     public boolean hasSameSignature(InstantiatedMethod other) {
-        if (!ctx.types.isSameType(returnType, other.returnType)) {
+        if (!returnType.equals(other.returnType)) {
             return false;
         }
         if (parameters.size() != other.parameters.size()) {
             return false;
         }
         for (int i = 0; i < parameters.size(); i++) {
-            if (!ctx.types.isSameType(
-                    parameters.get(i).type(), other.parameters.get(i).type())) {
+            if (!parameters.get(i).type().equals(other.parameters.get(i).type())) {
                 return false;
             }
         }
         return true;
     }
 
-    public boolean hasOnlyParametersFrom(InstantiatedMethod other) {
-        if (!ctx.types.isSameType(returnType, other.returnType)) {
-            return false;
-        }
-        for (InstantiatedVariable parameter : parameters) {
-            boolean found = false;
-            for (InstantiatedVariable otherParameter : other.parameters) {
-                if (ctx.types.isSameType(parameter.type(), otherParameter.type())) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    public boolean parametersContain(TypeMirror fullyQualified) {
+    public boolean parametersContain(EhType fullyQualified) {
         for (InstantiatedVariable variable : parameters) {
-            if (ctx.types.isAssignable(variable.type(), fullyQualified)) {
+            if (variable.type().isAssignableTo(fullyQualified)) {
                 return true;
             }
         }
         return false;
     }
 
-    public InstantiatedVariable parameterOfType(TypeMirror fullyQualified) {
+    public InstantiatedVariable parameterOfType(EhType fullyQualified) {
         for (InstantiatedVariable variable : parameters) {
-            if (ctx.types.isAssignable(variable.type(), fullyQualified)) {
+            if (variable.type().isAssignableTo(fullyQualified)) {
                 return variable;
             }
         }
         throw Exceptions.unexpected();
     }
 
-    public List<InstantiatedVariable> parametersExcept(TypeMirror excludeFullyQualified) {
+    public List<InstantiatedVariable> parametersExcept(EhType excludeFullyQualified) {
         return parameters.stream()
-                .filter(v -> !ctx.types.isAssignable(v.type(), excludeFullyQualified))
+                .filter(v -> !v.type().isAssignableTo(excludeFullyQualified))
                 .toList();
     }
 
-    public boolean hasParameterAssignableFrom(TypeMirror t, JaggerContext ctx) {
-        return parameters.stream().anyMatch(p -> ctx.commonTypes.isAssignable(t, p.type()));
+    public boolean hasParameterAssignableFrom(EhType t, JaggerContext ctx) {
+        return parameters.stream().anyMatch(p -> t.isAssignableTo(p.type()));
     }
 
     public Optional<AnnotationMirrorWrapper> findAnnotation(String annotationType) {
@@ -164,14 +144,14 @@ public record InstantiatedMethod(
     public boolean overrides(InstantiatedMethod superMethod) {
         if (!name.equals(superMethod.name)
                 || parameters.size() != superMethod.parameters.size()
-                || !ctx.commonTypes.isErasureAssignableToErasure(returnType, superMethod.returnType)) {
+                || !returnType.erasure().isAssignableTo(superMethod.returnType.erasure())) {
             return false;
         }
         List<InstantiatedVariable> instantiatedVariables = parameters;
         for (int i = 0; i < instantiatedVariables.size(); i++) {
             InstantiatedVariable parameter = instantiatedVariables.get(i);
             InstantiatedVariable superParameter = superMethod.parameters.get(i);
-            if (!ctx.commonTypes.isErasureAssignableToErasure(superParameter.type(), parameter.type())) {
+            if (!superParameter.type().erasure().isAssignableTo(parameter.type().erasure())) {
                 return false;
             }
         }

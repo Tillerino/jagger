@@ -7,8 +7,12 @@ import javax.lang.model.util.AbstractTypeVisitor14;
 public class ShortName extends AbstractTypeVisitor14<String, Object> {
     public static final ShortName INSTANCE = new ShortName();
 
-    public static String of(TypeMirror t) {
-        return t.accept(INSTANCE, null);
+    public static String of(EhType t) {
+        return of(t.typeMirror());
+    }
+
+    public static String of(TypeMirror typeMirror) {
+        return typeMirror.accept(INSTANCE, null);
     }
 
     @Override

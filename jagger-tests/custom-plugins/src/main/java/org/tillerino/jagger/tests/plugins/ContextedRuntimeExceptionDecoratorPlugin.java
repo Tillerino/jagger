@@ -79,7 +79,7 @@ public class ContextedRuntimeExceptionDecoratorPlugin implements JaggerPlugin {
             TypedVariable e = createVariable(null, "e");
 
             beginControlFlow("try");
-            if (prototype.returnType().getKind() != TypeKind.VOID) {
+            if (prototype.returnType().kind() != TypeKind.VOID) {
                 code.add("return ");
             }
             addStatement("super.$L($C)", this.prototype.name(), Code.join(prototype.parameters(), ", "));

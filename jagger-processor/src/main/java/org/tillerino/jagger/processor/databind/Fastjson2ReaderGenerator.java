@@ -2,13 +2,13 @@ package org.tillerino.jagger.processor.databind;
 
 import static org.tillerino.jagger.processor.util.Code.c;
 
-import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.Fastjson2ReaderHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class Fastjson2ReaderGenerator extends AbstractReaderGenerator<Fastjson2ReaderGenerator> {
@@ -27,9 +27,8 @@ public class Fastjson2ReaderGenerator extends AbstractReaderGenerator<Fastjson2R
 
     @Override
     protected void readNullable(Branch branch, boolean nullable) {
-        if (type instanceof ArrayType at) {
-            TypeMirror componentType = at.getComponentType();
-            if (ctx.commonTypes.isString(componentType)) {
+        if (type instanceof ArrayEhType at) {
+            if (ctx.commonTypes.isString(at.componentType())) {
                 addStatement(lhs.assign("$C.readStringArray()", parserVariable));
                 return;
             }
@@ -84,9 +83,9 @@ public class Fastjson2ReaderGenerator extends AbstractReaderGenerator<Fastjson2R
     }
 
     @Override
-    protected void readPrimitive(TypeMirror type) {
+    protected void readPrimitive(EhType type) {
         String readMethod =
-                switch (type.getKind()) {
+                switch (type.kind()) {
                     case BOOLEAN -> "readBoolValue";
                     case BYTE -> "readInt8Value";
                     case SHORT -> "readInt16Value";
@@ -94,8 +93,7 @@ public class Fastjson2ReaderGenerator extends AbstractReaderGenerator<Fastjson2R
                     case LONG -> "readInt64Value";
                     case FLOAT -> "readFloatValue";
                     case DOUBLE -> "readDoubleValue";
-                    default ->
-                        throw new ContextedRuntimeException(type.getKind().toString());
+                    default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         addStatement(lhs.assign("$C.$L()", parserVariable, readMethod));
     }

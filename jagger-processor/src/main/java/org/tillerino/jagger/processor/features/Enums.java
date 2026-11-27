@@ -10,10 +10,7 @@ import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
 import java.util.*;
 import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.TypeElement;
 import javax.lang.model.element.VariableElement;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.StringUtils;
 import org.tillerino.jagger.helpers.EnumHelper;
@@ -24,6 +21,8 @@ import org.tillerino.jagger.processor.features.Converters.Converter;
 import org.tillerino.jagger.processor.util.Annotations;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Code.Flattened;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.Expr;
 
 public class Enums {
@@ -33,7 +32,7 @@ public class Enums {
         this.ctx = ctx;
     }
 
-    public static Code serializationCode(GeneratedClass generatedClass, TypeMirror enumType, Expr enumValue) {
+    public static Code serializationCode(GeneratedClass generatedClass, DeclaredEhType enumType, Expr enumValue) {
         EnumValuesField enumField = generatedClass.getOrCreateEnumField(enumType);
         if (!enumField.explicitMappings().isEmpty()) {
             return c("$L.get($C)", enumField.serializedFormField(), enumValue);
@@ -42,20 +41,19 @@ public class Enums {
         return c("$C.name()", enumValue);
     }
 
-    public static Code deserializationCode(GeneratedClass generatedClass, TypeMirror enumType, Expr key) {
+    public static Code deserializationCode(GeneratedClass generatedClass, DeclaredEhType enumType, Expr key) {
         EnumValuesField enumField = generatedClass.getOrCreateEnumField(enumType);
         return c("$T.deserialize($L, $C)", EnumHelper.class, enumField.name(), key);
     }
 
-    public EnumValuesField createEnumField(TypeMirror enumType, int nextIndex) {
+    public EnumValuesField createEnumField(DeclaredEhType enumType, int nextIndex) {
         Optional<Converter> valueFunction = ctx.creators
                 .findJsonValueMethod(enumType)
                 .filter(method -> ctx.commonTypes.isString(method.externalType()));
 
         Map<String, String> explicitMappings = getEnumConstantJsonPropertyNames(enumType);
         Map<String, List<String>> aliases = ctx.aliases.getEnumConstantJsonAliases(enumType);
-        String enumName = StringUtils.uncapitalize(
-                ((DeclaredType) enumType).asElement().getSimpleName().toString());
+        String enumName = StringUtils.uncapitalize(enumType.plainName());
 
         return new EnumValuesField(
                 enumName + "$" + nextIndex + "$lookup",
@@ -66,10 +64,10 @@ public class Enums {
                 aliases);
     }
 
-    Map<String, String> getEnumConstantJsonPropertyNames(TypeMirror enumType) {
+    Map<String, String> getEnumConstantJsonPropertyNames(DeclaredEhType enumType) {
         Map<String, String> mappings = new LinkedHashMap<>();
-        TypeElement typeElement = (TypeElement) ctx.types.asElement(enumType);
-        for (VariableElement constant : ElementFilter.fieldsIn(typeElement.getEnclosedElements())) {
+        for (VariableElement constant :
+                ElementFilter.fieldsIn(enumType.element().getEnclosedElements())) {
             if (constant.getKind() == ElementKind.ENUM_CONSTANT) {
                 ctx.annotations
                         .findAnnotation(constant, JacksonAnnotationsPlugin.CFJA + ".JsonProperty")
@@ -85,7 +83,7 @@ public class Enums {
 
     public record EnumValuesField(
             String name,
-            TypeMirror type,
+            EhType type,
             Optional<Converter> outputConverter,
             String serializedFormField,
             Map<String, String> explicitMappings,
@@ -111,7 +109,7 @@ public class Enums {
                     .flatten();
 
             ParameterizedTypeName stringMapType =
-                    ParameterizedTypeName.get(ClassName.get(Map.class), TypeName.get(String.class), TypeName.get(type));
+                    ParameterizedTypeName.get(ClassName.get(Map.class), TypeName.get(String.class), type.javapoet());
             Builder deserField = FieldSpec.builder(stringMapType, name)
                     .initializer(deserInitializer.format(), deserInitializer.args());
 
@@ -123,14 +121,14 @@ public class Enums {
                     .flatten();
 
             ParameterizedTypeName enumMapType = ParameterizedTypeName.get(
-                    ClassName.get(EnumMap.class), TypeName.get(type), TypeName.get(String.class));
+                    ClassName.get(EnumMap.class), type.javapoet(), TypeName.get(String.class));
             Builder serField = FieldSpec.builder(enumMapType, serializedFormField);
             serField.initializer(serInit.format(), serInit.args());
 
             return List.of(deserField, serField);
         }
 
-        private static Code valuePairs(Map<String, String> explicitMappings, TypeMirror type) {
+        private static Code valuePairs(Map<String, String> explicitMappings, EhType type) {
             List<Code> valuePairs = explicitMappings.entrySet().stream()
                     .map(e -> c("\t$T.$L, $S", type, e.getKey(), e.getValue()))
                     .toList();
@@ -138,7 +136,7 @@ public class Enums {
             return Code.join(valuePairs, ",\n", "new Object[] {\n", "}");
         }
 
-        private static Code aliasPairs(Map<String, List<String>> aliasesByConstant, TypeMirror type) {
+        private static Code aliasPairs(Map<String, List<String>> aliasesByConstant, EhType type) {
             List<Code> valuePairs = aliasesByConstant.entrySet().stream()
                     .map(e -> {
                         Code aliases = Code.join(

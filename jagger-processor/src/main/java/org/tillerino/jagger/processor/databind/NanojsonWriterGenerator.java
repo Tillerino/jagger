@@ -4,14 +4,14 @@ import static org.tillerino.jagger.processor.util.Code.c;
 
 import jakarta.annotation.Nonnull;
 import java.util.List;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class NanojsonWriterGenerator extends AbstractWriterGenerator<NanojsonWriterGenerator> {
@@ -23,7 +23,7 @@ public class NanojsonWriterGenerator extends AbstractWriterGenerator<NanojsonWri
     }
 
     protected NanojsonWriterGenerator(
-            TypeMirror type,
+            EhType type,
             @Nonnull NanojsonWriterGenerator parent,
             LHS lhs,
             RHS rhs,
@@ -73,9 +73,9 @@ public class NanojsonWriterGenerator extends AbstractWriterGenerator<NanojsonWri
     }
 
     @Override
-    public void writePrimitive(PrimitiveType typeMirror) {
+    protected void writePrimitive(PrimitiveEhType type) {
         Code rhs_ = rhs;
-        if (typeMirror.getKind() == TypeKind.CHAR) {
+        if (type.kind() == TypeKind.CHAR) {
             rhs_ = c("String.valueOf($C)", rhs);
         }
         if (lhs instanceof Member f) {
@@ -124,7 +124,7 @@ public class NanojsonWriterGenerator extends AbstractWriterGenerator<NanojsonWri
 
     @Override
     protected NanojsonWriterGenerator nest(
-            TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
+            EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
         return new NanojsonWriterGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 }

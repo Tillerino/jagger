@@ -18,7 +18,7 @@ public class JaggerAnnotations {
                         .map(AnnotationValueWrapper::asArray)
                         .map(classNames -> classNames.stream()
                                 .map(className -> ctx.elements.getTypeElement(
-                                        className.asTypeMirror().toString()))
+                                        className.asType().typeMirror().toString()))
                                 .collect(Collectors.toUnmodifiableSet())));
 
         ctx.configProperties.addConfig(
@@ -36,7 +36,7 @@ public class JaggerAnnotations {
                         .map(AnnotationValueWrapper::asArray)
                         .map(arr -> arr.stream()
                                 .map(classValue -> ctx.elements.getTypeElement(
-                                        classValue.asTypeMirror().toString()))
+                                        classValue.asType().typeMirror().toString()))
                                 .collect(ConfigProperty.toUnmodifiableSet())));
 
         ctx.configProperties.addConfigAnnotation(
@@ -46,7 +46,7 @@ public class JaggerAnnotations {
                         .map(AnnotationValueWrapper::asArray)
                         .map(arr -> arr.stream()
                                 .map(classValue -> ctx.elements.getTypeElement(
-                                        classValue.asTypeMirror().toString()))
+                                        classValue.asType().typeMirror().toString()))
                                 .collect(ConfigProperty.toUnmodifiableSet())));
 
         ctx.configProperties.addConfigAnnotation(
@@ -69,7 +69,7 @@ public class JaggerAnnotations {
         ctx.configProperties.addConfig(
                 ctx.codeGeneration.provider,
                 new AnnotationConfigPropertyRetriever<>(
-                        JSON_CONFIG, ann -> ann.method("provider", false).map(AnnotationValueWrapper::asTypeMirror)));
+                        JSON_CONFIG, ann -> ann.method("provider", false).map(AnnotationValueWrapper::asType)));
     }
 
     public static <T extends Enum<T>> AnnotationConfigPropertyRetriever<T> jsonConfigPropertyRetriever(

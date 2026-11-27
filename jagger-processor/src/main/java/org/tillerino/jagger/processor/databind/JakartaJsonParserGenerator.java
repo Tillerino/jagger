@@ -3,11 +3,11 @@ package org.tillerino.jagger.processor.databind;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.squareup.javapoet.ClassName;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.JakartaJsonParserHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJsonParserGenerator> {
@@ -69,9 +69,9 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
     }
 
     @Override
-    protected void readPrimitive(TypeMirror type) {
+    protected void readPrimitive(EhType type) {
         Code method =
-                switch (type.getKind()) {
+                switch (type.kind()) {
                     case BOOLEAN -> c("$C.currentEvent() == VALUE_TRUE", parserVariable);
                     case BYTE -> c("(byte) $C.getInt()", parserVariable);
                     case SHORT -> c("(short) $C.getInt()", parserVariable);
@@ -79,8 +79,7 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
                     case LONG -> c("$C.getLong()", parserVariable);
                     case FLOAT -> c("(float) (($T) $C.getValue()).doubleValue()", jsonNumber(), parserVariable);
                     case DOUBLE -> c("(($T) $C.getValue()).doubleValue()", jsonNumber(), parserVariable);
-                    default ->
-                        throw new ContextedRuntimeException(type.getKind().toString());
+                    default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         if (lhs instanceof LHS.Return) {
             String tmp = createVariable(null, "tmp").name();

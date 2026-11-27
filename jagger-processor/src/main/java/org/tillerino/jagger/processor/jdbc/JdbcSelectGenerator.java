@@ -11,10 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;
 import javax.lang.model.element.ElementKind;
-import javax.lang.model.type.DeclaredType;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
@@ -24,12 +21,15 @@ import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Creators.Creator;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.features.IgnoreProperty;
 import org.tillerino.jagger.processor.jdbc.Jdbc.ParsedSql;
 import org.tillerino.jagger.processor.util.Accessor.AccessorKind;
 import org.tillerino.jagger.processor.util.Accessor.ElementAccessor;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
@@ -42,7 +42,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
     }
 
     public CodeBlock.Builder build() {
-        if (ctx.types.isSameType(kind.types().get(1), ctx.commonTypes.resultSet)) {
+        if (kind.types().get(1).equals(ctx.commonTypes.resultSet)) {
             return buildFromResultSet();
         }
 
@@ -50,8 +50,9 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
 
         if (sqlTemplate.isEmpty()) {
             AnyConfig dtoConfig = AnyConfig.create(
-                    ctx.commonTypes.asElement(
-                            ctx.commonTypes.unwrapContainer(kind.types().get(0))),
+                    ((DeclaredEhType)
+                                    ctx.commonTypes.unwrapContainer(kind.types().get(0)))
+                            .element(),
                     LocationKind.DTO,
                     ctx);
 
@@ -71,11 +72,12 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         Jdbc.ParsedSql parsed =
                 jdbc.parseTemplate(sqlTemplate, prototype.method()).addCommentIfPreprocessed(code);
 
-        if (ctx.types.isSameType(
-                ctx.types.erasure(kind.types().get(0)), ctx.types.erasure(ctx.commonTypes.type(Iterable.class)))) {
+        if (Objects.equals(
+                kind.types().get(0).erasure(),
+                ctx.commonTypes.type(Iterable.class).erasure())) {
             selectIterable(parsed, ctx.commonTypes.getComponentType(kind.types().get(0), Iterable.class));
             return code;
-        } else if (ctx.commonTypes.isErasureAssignableTo(kind.types().get(0), Iterator.class)) {
+        } else if (kind.types().get(0).erasure().isAssignableTo(ctx.commonTypes.type(Iterator.class))) {
             selectIterator(parsed, ctx.commonTypes.getComponentType(kind.types().get(0), Iterator.class));
             return code;
         }
@@ -92,7 +94,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
             addStatement("$T $C = $C.executeQuery()", ResultSet.class, rsVar, psVar);
             if (ctx.commonTypes.isIterableOrArray(kind.types().get(0))) {
                 selectList(rsVar);
-            } else if (ctx.commonTypes.isErasureAssignableTo(kind.types().get(0), Optional.class)) {
+            } else if (kind.types().get(0).erasure().isAssignableTo(ctx.commonTypes.type(Optional.class))) {
                 selectOptional(rsVar);
             } else {
                 selectSingle(rsVar);
@@ -102,8 +104,9 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
     }
 
     private CodeBlock.Builder buildFromResultSet() {
-        if (ctx.types.isSameType(
-                ctx.types.erasure(kind.types().get(0)), ctx.types.erasure(ctx.commonTypes.type(Iterable.class)))) {
+        if (Objects.equals(
+                kind.types().get(0).erasure(),
+                ctx.commonTypes.type(Iterable.class).erasure())) {
             lambda(
                     c("return ()"),
                     () -> returnIterator(
@@ -114,7 +117,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
             return code;
         }
 
-        if (ctx.commonTypes.isErasureAssignableTo(kind.types().get(0), Iterator.class)) {
+        if (kind.types().get(0).erasure().isAssignableTo(ctx.commonTypes.type(Iterator.class))) {
             returnIterator(
                     ctx.commonTypes.getComponentType(kind.types().get(0), Iterator.class),
                     kind.jdbcVariable(),
@@ -124,7 +127,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
 
         if (ctx.commonTypes.isIterableOrArray(kind.types().get(0))) {
             selectList(kind.jdbcVariable());
-        } else if (ctx.commonTypes.isErasureAssignableTo(kind.types().get(0), Optional.class)) {
+        } else if (kind.types().get(0).erasure().isAssignableTo(ctx.commonTypes.type(Optional.class))) {
             selectOptional(kind.jdbcVariable());
         } else {
             selectSingle(kind.jdbcVariable());
@@ -148,7 +151,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         beginControlFlow("if (!$C.next())", rsVar).withBody(() -> {
             addStatement("return $T.empty()", Optional.class);
         });
-        TypeMirror type = ctx.commonTypes.getComponentType(kind.types().get(0), Optional.class);
+        EhType type = ctx.commonTypes.getComponentType(kind.types().get(0), Optional.class);
         Expr snippet = read(type, rsVar);
         throwIfMoreResults(rsVar);
         addStatement("return $T.of($C)", Optional.class, snippet);
@@ -157,14 +160,14 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
     private void selectList(Expr rsVar) {
         TypedVariable results = createVariable(kind.types().get(0), "results");
         addStatement("$T $C = new $T<>()", results.type(), results, ArrayList.class);
-        TypeMirror type = ctx.commonTypes.unwrapContainer(kind.types().get(0));
+        EhType type = ctx.commonTypes.unwrapContainer(kind.types().get(0));
         beginControlFlow("while ($C.next())", rsVar).withBody(() -> {
             addStatement("$C.add($C)", results, read(type, rsVar));
         });
         addStatement("return $C", results);
     }
 
-    private void selectIterator(ParsedSql parsed, TypeMirror type) {
+    private void selectIterator(ParsedSql parsed, EhType type) {
         TypedVariable psVar = prepareStatement(parsed);
         setPreparedStatementProperties(parsed, psVar);
 
@@ -178,7 +181,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         returnIterator(type, rsVar, psVar);
     }
 
-    private void returnIterator(TypeMirror type, Expr rsVar, Expr psVar) {
+    private void returnIterator(EhType type, Expr rsVar, Expr psVar) {
         TypedVariable innerRsVar = createVariable(ctx.commonTypes.resultSet, "rs");
         lambda(
                 c("return new $T<>($C, $C, $C", ResultSetIterator.class, rsVar, psVar, innerRsVar),
@@ -189,7 +192,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
                 c(");\n"));
     }
 
-    private void selectIterable(ParsedSql parsed, TypeMirror componentType) {
+    private void selectIterable(ParsedSql parsed, EhType componentType) {
         lambda(
                 c("return ()"),
                 () -> {
@@ -205,7 +208,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
                 c(";\n"));
     }
 
-    private Expr read(TypeMirror type, Expr rsVar) {
+    private Expr read(EhType type, Expr rsVar) {
         InstantiatedMethod creator = findCreator(type);
         if (creator != null) {
             return fromCreator(type, creator, rsVar);
@@ -213,8 +216,8 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         return fromWriteAccessors(type, rsVar);
     }
 
-    private InstantiatedMethod findCreator(TypeMirror type) {
-        if (!(type instanceof DeclaredType dt)) {
+    private InstantiatedMethod findCreator(EhType type) {
+        if (!(type instanceof DeclaredEhType dt)) {
             return null;
         }
 
@@ -223,10 +226,10 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
             return creatorOpt.get().method();
         }
 
-        if (dt.asElement().getKind() == ElementKind.RECORD) {
-            Map<TypeVar, TypeMirror> typeBindings = ctx.generics.recordTypeBindings(dt);
+        if (dt.element().getKind() == ElementKind.RECORD) {
+            Map<TypeVar, EhType> typeBindings = dt.typeBindings();
             return ctx.generics.instantiateMethod(
-                    ElementFilter.constructorsIn(dt.asElement().getEnclosedElements())
+                    ElementFilter.constructorsIn(dt.element().getEnclosedElements())
                             .get(0),
                     typeBindings,
                     LocationKind.CREATOR);
@@ -235,7 +238,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         return null;
     }
 
-    private Expr fromCreator(TypeMirror type, InstantiatedMethod creator, Expr rsVar) {
+    private Expr fromCreator(EhType type, InstantiatedMethod creator, Expr rsVar) {
         List<? extends InstantiatedVariable> creatorParams = creator.parameters();
 
         List<Expr> values = new ArrayList<>();
@@ -272,7 +275,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
 
             Code getter = getResultSetGetter(param.type(), propertyName, rsVar);
             Code write = c("$T $C = $C", param.type(), var, getter);
-            if (param.type().getKind().isPrimitive()) {
+            if (param.type().kind().isPrimitive()) {
                 write = c("$C; $T.throwOnNull($C, $S)", write, JdbcHelper.class, rsVar, propertyName);
             }
             addStatement(write);
@@ -281,7 +284,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         return creator.callStatic(values);
     }
 
-    private Expr fromWriteAccessors(TypeMirror type, Expr rsVar) {
+    private Expr fromWriteAccessors(EhType type, Expr rsVar) {
         TypedVariable resultVar = createVariable(type, "result");
         addStatement("$T $C = new $T()", type, resultVar, type);
 
@@ -296,7 +299,7 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
 
             Expr getter = getResultSetGetter(accessor.type(), propertyName, rsVar);
             Code write = accessor.write(resultVar, getter);
-            if (accessor.type().getKind().isPrimitive()) {
+            if (accessor.type().kind().isPrimitive()) {
                 write = c("$C; $T.throwOnNull($C, $S)", write, JdbcHelper.class, rsVar, propertyName);
             }
             addStatement(write);
@@ -305,19 +308,19 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
         return new TypedVariable(type, resultVar.name());
     }
 
-    private Expr getResultSetGetter(TypeMirror type, String name, Expr rsVar) {
-        if (type instanceof PrimitiveType) {
-            String upper = StringUtils.capitalize(type.toString());
+    private Expr getResultSetGetter(EhType type, String name, Expr rsVar) {
+        if (type instanceof PrimitiveEhType) {
+            String upper = StringUtils.capitalize(type.typeMirror().toString());
             return e(type, "$C.get$L($S)", rsVar, upper, name);
         }
         if (ctx.commonTypes.isBoxed(type)) {
             return e(type, "$C.getObject($S, $T.class)", rsVar, name, type);
         }
-        if (type.getKind() == TypeKind.ARRAY) {
+        if (type.kind() == TypeKind.ARRAY) {
             return e(type, "$C.getBytes($S)", rsVar, name);
         }
 
-        String typeStr = type.toString();
+        String typeStr = type.typeMirror().toString();
         return switch (typeStr) {
             case "java.lang.String" -> e(type, "$C.getString($S)", rsVar, name);
             case "java.math.BigDecimal" -> e(type, "$C.getBigDecimal($S)", rsVar, name);

@@ -1,15 +1,15 @@
 package org.tillerino.jagger.processor.databind;
 
 import java.util.List;
-import javax.lang.model.type.ArrayType;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class Fastjson2WriterGenerator extends AbstractWriterGenerator<Fastjson2WriterGenerator> {
@@ -21,7 +21,7 @@ public class Fastjson2WriterGenerator extends AbstractWriterGenerator<Fastjson2W
     }
 
     public Fastjson2WriterGenerator(
-            TypeMirror type,
+            EhType type,
             Fastjson2WriterGenerator parent,
             LHS lhs,
             RHS rhs,
@@ -63,9 +63,9 @@ public class Fastjson2WriterGenerator extends AbstractWriterGenerator<Fastjson2W
     }
 
     @Override
-    public void writePrimitive(PrimitiveType typeMirror) {
+    protected void writePrimitive(PrimitiveEhType type) {
         addFieldNameIfNeeded();
-        TypeKind kind = typeMirror.getKind();
+        TypeKind kind = type.kind();
         if (kind == TypeKind.CHAR) {
             addStatement("$C.writeString(String.valueOf($C))", writerVariable, rhs);
         } else if (kind == TypeKind.FLOAT || kind == TypeKind.DOUBLE) {
@@ -130,19 +130,19 @@ public class Fastjson2WriterGenerator extends AbstractWriterGenerator<Fastjson2W
 
     @Override
     protected Fastjson2WriterGenerator nest(
-            TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
+            EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
         return new Fastjson2WriterGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 
     private boolean writeNatively() {
-        if (type instanceof ArrayType at && writeArrayNatively(at.getComponentType())) {
+        if (type instanceof ArrayEhType at && writeArrayNatively(at.componentType())) {
             return true;
         }
         return false;
     }
 
-    private boolean writeArrayNatively(TypeMirror componentType) {
-        if (writePrimitiveArrayNatively(componentType.getKind())) {
+    private boolean writeArrayNatively(EhType componentType) {
+        if (writePrimitiveArrayNatively(componentType.kind())) {
             return true;
         }
         return false;

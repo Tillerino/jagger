@@ -6,7 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.api.DeserializationContext;
 import org.tillerino.jagger.api.SerializationContext;
@@ -15,9 +14,9 @@ import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
-import org.tillerino.jagger.processor.util.PlainTypeName;
 
 public class DatabindPrototypeDetector implements PrototypeDetector {
     static final String JACKSON_JSON_GENERATOR = "tools.jackson.core.JsonGenerator";
@@ -45,58 +44,54 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
 
     private final JaggerContext ctx;
 
-    public final TypeMirror jacksonJsonGenerator;
-    public final TypeMirror jacksonJsonParser;
+    public final EhType jacksonJsonGenerator;
+    public final EhType jacksonJsonParser;
 
-    public final TypeMirror jackson2JsonGenerator;
-    public final TypeMirror jackson2JsonParser;
+    public final EhType jackson2JsonGenerator;
+    public final EhType jackson2JsonParser;
 
-    public final TypeMirror gsonJsonReader;
-    public final TypeMirror gsonJsonWriter;
+    public final EhType gsonJsonReader;
+    public final EhType gsonJsonWriter;
 
-    public final TypeMirror fastjson2JsonReader;
-    public final TypeMirror fastjson2JsonWriter;
+    public final EhType fastjson2JsonReader;
+    public final EhType fastjson2JsonWriter;
 
-    public final TypeMirror jakartaJsonParser;
-    public final TypeMirror jakartaJsonGenerator;
+    public final EhType jakartaJsonParser;
+    public final EhType jakartaJsonGenerator;
 
-    public final TypeMirror nanojsonJsonWriter;
+    public final EhType nanojsonJsonWriter;
 
-    public final TypeMirror jaggerReader;
-    public final TypeMirror jaggerWriter;
+    public final EhType jaggerReader;
+    public final EhType jaggerWriter;
 
-    public final TypeMirror serializationContext;
-    public final TypeMirror deserializationContext;
+    public final EhType serializationContext;
+    public final EhType deserializationContext;
 
     public DatabindPrototypeDetector(JaggerContext ctx) {
         this.ctx = ctx;
 
-        jacksonJsonGenerator = ctx.commonTypes.nullableTypeMirror(JACKSON_JSON_GENERATOR);
-        jacksonJsonParser = ctx.commonTypes.nullableTypeMirror(JACKSON_JSON_PARSER);
+        jacksonJsonGenerator = ctx.commonTypes.nullableType(JACKSON_JSON_GENERATOR);
+        jacksonJsonParser = ctx.commonTypes.nullableType(JACKSON_JSON_PARSER);
 
-        jackson2JsonGenerator = ctx.commonTypes.nullableTypeMirror(JACKSON2_JSON_GENERATOR);
-        jackson2JsonParser = ctx.commonTypes.nullableTypeMirror(JACKSON2_JSON_PARSER);
+        jackson2JsonGenerator = ctx.commonTypes.nullableType(JACKSON2_JSON_GENERATOR);
+        jackson2JsonParser = ctx.commonTypes.nullableType(JACKSON2_JSON_PARSER);
 
-        gsonJsonReader = ctx.commonTypes.nullableTypeMirror(GSON_JSON_READER);
-        gsonJsonWriter = ctx.commonTypes.nullableTypeMirror(GSON_JSON_WRITER);
+        gsonJsonReader = ctx.commonTypes.nullableType(GSON_JSON_READER);
+        gsonJsonWriter = ctx.commonTypes.nullableType(GSON_JSON_WRITER);
 
-        fastjson2JsonReader = ctx.commonTypes.nullableTypeMirror(FASTJSON_2_JSONREADER);
-        fastjson2JsonWriter = ctx.commonTypes.nullableTypeMirror(FASTJSON_2_JSONWRITER);
+        fastjson2JsonReader = ctx.commonTypes.nullableType(FASTJSON_2_JSONREADER);
+        fastjson2JsonWriter = ctx.commonTypes.nullableType(FASTJSON_2_JSONWRITER);
 
-        jakartaJsonParser = ctx.commonTypes.nullableTypeMirror(JAKARTA_JSON_PARSER);
-        jakartaJsonGenerator = ctx.commonTypes.nullableTypeMirror(JAKARTA_JSON_GENERATOR);
+        jakartaJsonParser = ctx.commonTypes.nullableType(JAKARTA_JSON_PARSER);
+        jakartaJsonGenerator = ctx.commonTypes.nullableType(JAKARTA_JSON_GENERATOR);
 
-        nanojsonJsonWriter = ctx.commonTypes.nullableTypeMirror(NANOJSON_JSON_WRITER);
+        nanojsonJsonWriter = ctx.commonTypes.nullableType(NANOJSON_JSON_WRITER);
 
-        jaggerReader = ctx.commonTypes.nullableTypeMirror(JAGGER_READER);
-        jaggerWriter = ctx.commonTypes.nullableTypeMirror(JAGGER_WRITER);
+        jaggerReader = ctx.commonTypes.nullableType(JAGGER_READER);
+        jaggerWriter = ctx.commonTypes.nullableType(JAGGER_WRITER);
 
-        serializationContext = ctx.elements
-                .getTypeElement(SerializationContext.class.getName())
-                .asType();
-        deserializationContext = ctx.elements
-                .getTypeElement(DeserializationContext.class.getName())
-                .asType();
+        serializationContext = ctx.commonTypes.eh(SerializationContext.class);
+        deserializationContext = ctx.commonTypes.eh(DeserializationContext.class);
     }
 
     @Override
@@ -111,7 +106,7 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
 
     private Optional<PrototypeKind> detectJsonInput(InstantiatedMethod m) {
         if (m.findAnnotation(JSON_INPUT).isPresent()
-                && m.returnType().getKind() != TypeKind.VOID
+                && m.returnType().kind() != TypeKind.VOID
                 && !m.parameters().isEmpty()) {
             return PrototypeKind.detect(
                     PrototypeKind.nullableTypeList(
@@ -134,7 +129,7 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
 
     private Optional<PrototypeKind> detectJsonOutput(InstantiatedMethod m) {
         if (m.findAnnotation(JSON_OUTPUT).isPresent()
-                && m.returnType().getKind() == TypeKind.VOID
+                && m.returnType().kind() == TypeKind.VOID
                 && m.parameters().size() >= 2) {
             return PrototypeKind.detect(
                     PrototypeKind.nullableTypeList(
@@ -158,24 +153,25 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
 
     record DatabindPrototypeKind(
             Direction specialization,
-            List<TypeMirror> types,
+            List<EhType> types,
             List<InstantiatedVariable> otherParameters,
-            TypeMirror contextType)
+            EhType contextType)
             implements TemplatablePrototypeKind {
         @Override
-        public TemplatablePrototypeKind withTypes(List<TypeMirror> newTypes) {
+        public TemplatablePrototypeKind withTypes(List<EhType> newTypes) {
             return new DatabindPrototypeKind(specialization, newTypes, otherParameters, contextType);
         }
 
         @Override
         public String defaultMethodName() {
-            return (specialization == Direction.INPUT ? "read" : "write") + PlainTypeName.of(types().get(0));
+            return (specialization == Direction.INPUT ? "read" : "write")
+                    + types().get(0).plainName();
         }
 
         @Override
         public Builder generateCode(CodeGeneratorContext context) {
             if (specialization == Direction.INPUT) {
-                return switch (types().get(1).toString()) {
+                return switch (types().get(1).typeMirror().toString()) {
                     case JACKSON_JSON_PARSER -> new JacksonJsonParserReaderGenerator(context).build();
                     case JACKSON2_JSON_PARSER -> new Jackson2JsonParserReaderGenerator(context).build();
                     case GSON_JSON_READER -> new GsonJsonReaderReaderGenerator(context).build();
@@ -186,7 +182,7 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
                 };
             }
 
-            return switch (types().get(1).toString()) {
+            return switch (types().get(1).typeMirror().toString()) {
                 case JACKSON_JSON_GENERATOR -> new JacksonJsonGeneratorWriterGenerator(context).build();
                 case JACKSON2_JSON_GENERATOR -> new Jackson2JsonGeneratorWriterGenerator(context).build();
                 case GSON_JSON_WRITER -> new GsonJsonWriterWriterGenerator(context).build();

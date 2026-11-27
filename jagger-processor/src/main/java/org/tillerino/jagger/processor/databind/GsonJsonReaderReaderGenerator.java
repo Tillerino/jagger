@@ -3,11 +3,11 @@ package org.tillerino.jagger.processor.databind;
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import javax.lang.model.element.TypeElement;
-import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.GsonJsonReaderHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class GsonJsonReaderReaderGenerator extends AbstractReaderGenerator<GsonJsonReaderReaderGenerator> {
@@ -66,10 +66,10 @@ public class GsonJsonReaderReaderGenerator extends AbstractReaderGenerator<GsonJ
     }
 
     @Override
-    protected void readPrimitive(TypeMirror type) {
+    protected void readPrimitive(EhType type) {
         record R(String cast, String method) {}
         R readMethod =
-                switch (type.getKind()) {
+                switch (type.kind()) {
                     case BOOLEAN -> new R("", "nextBoolean");
                     case BYTE -> new R("(byte) ", "nextInt");
                     case SHORT -> new R("(short) ", "nextInt");
@@ -77,8 +77,7 @@ public class GsonJsonReaderReaderGenerator extends AbstractReaderGenerator<GsonJ
                     case LONG -> new R("", "nextLong");
                     case FLOAT -> new R("(float) ", "nextDouble");
                     case DOUBLE -> new R("", "nextDouble");
-                    default ->
-                        throw new ContextedRuntimeException(type.getKind().toString());
+                    default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         addStatement(lhs.assign("$L$C.$L()", readMethod.cast, parserVariable, readMethod.method));
     }

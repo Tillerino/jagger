@@ -4,14 +4,14 @@ import static org.tillerino.jagger.processor.util.Code.c;
 
 import jakarta.annotation.Nonnull;
 import java.util.List;
-import javax.lang.model.type.PrimitiveType;
 import javax.lang.model.type.TypeKind;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
 import org.tillerino.jagger.processor.util.Code;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<JakartaJsonGeneratorGenerator> {
@@ -23,7 +23,7 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
     }
 
     public JakartaJsonGeneratorGenerator(
-            TypeMirror type,
+            EhType type,
             @Nonnull JakartaJsonGeneratorGenerator parent,
             LHS lhs,
             RHS rhs,
@@ -74,8 +74,8 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
     }
 
     @Override
-    public void writePrimitive(PrimitiveType typeMirror) {
-        Code value = typeMirror.getKind() == TypeKind.CHAR ? c("String.valueOf($C)", rhs) : rhs;
+    protected void writePrimitive(PrimitiveEhType type) {
+        Code value = type.kind() == TypeKind.CHAR ? c("String.valueOf($C)", rhs) : rhs;
         if (lhs instanceof Member f) {
             addStatement(c("$C.write($C, $C)", generatorVariable, f, value));
         } else {
@@ -113,7 +113,7 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
 
     @Override
     protected JakartaJsonGeneratorGenerator nest(
-            TypeMirror type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
+            EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
         return new JakartaJsonGeneratorGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 }

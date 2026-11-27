@@ -1,11 +1,11 @@
 package org.tillerino.jagger.processor.features;
 
+import static java.util.Optional.of;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
 import com.squareup.javapoet.CodeBlock;
 import java.util.*;
 import java.util.function.Function;
-import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.helpers.CharacterHelper;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
@@ -13,8 +13,10 @@ import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.ext.PrototypeDetector;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
-import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
+import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
@@ -32,11 +34,11 @@ public class Converters {
 
     public Optional<Converter> findInputConverter(
             JaggerPrototype caller,
-            TypeMirror targetType,
+            EhType targetType,
             AnyConfig config,
             GeneratedClass generatedClass,
             Set<String> avn) {
-        Map<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
+        Map<TypeVar, EhType> typeBindings = new LinkedHashMap<>();
         for (PrototypeInScope prototypeInScope : caller.listPrototypesInScope(config)) {
             if (!(prototypeInScope.prototype().kind() instanceof ConverterPrototypeKind converter)
                     || converter.direction != Direction.INPUT) {
@@ -60,12 +62,12 @@ public class Converters {
     }
 
     public Optional<Converter> findOutputConverter(
-            TypeMirror toConvertType,
+            EhType toConvertType,
             JaggerPrototype caller,
             AnyConfig config,
             GeneratedClass generatedClass,
             Set<String> avn) {
-        Map<TypeVar, TypeMirror> typeBindings = new LinkedHashMap<>();
+        Map<TypeVar, EhType> typeBindings = new LinkedHashMap<>();
         for (PrototypeInScope prototypeInScope : caller.listPrototypesInScope(config)) {
             if (!(prototypeInScope.prototype().kind() instanceof ConverterPrototypeKind converter)
                     || converter.direction != Direction.OUTPUT) {
@@ -88,7 +90,7 @@ public class Converters {
     }
 
     public Optional<Expr> instantiateStringConverter(
-            TypeMirror targetType,
+            EhType targetType,
             InstantiatedMethod targetMethod,
             ConverterPrototypeKind kind,
             GeneratedClass generatedClass) {
@@ -105,45 +107,39 @@ public class Converters {
     }
 
     public Optional<Expr> instantiateToStringConverter(
-            TypeMirror functionalInterface,
-            TypeMirror internalType,
-            String parameterName,
-            GeneratedClass generatedClass) {
+            EhType functionalInterface, EhType internalType, String parameterName, GeneratedClass generatedClass) {
 
         if (ctx.commonTypes.isBoxed(internalType)) {
             return Optional.of(
                     e(functionalInterface, "$L -> $T.toString($L, null)", parameterName, Objects.class, parameterName));
         }
-        if (ctx.commonTypes.isEnum(internalType)) {
+        if (internalType.isEnum()) {
             Expr enumValue = e(internalType, "$L", parameterName);
             return Optional.of(e(
                     functionalInterface,
                     "$L -> $C",
                     parameterName,
-                    Enums.serializationCode(generatedClass, internalType, enumValue)));
+                    Enums.serializationCode(generatedClass, (DeclaredEhType) internalType, enumValue)));
         }
         return Optional.empty();
     }
 
     public Optional<Expr> instantiateFromStringConverter(
-            TypeMirror functionalInterface,
-            TypeMirror internalType,
-            String parameterName,
-            GeneratedClass generatedClass) {
+            EhType functionalInterface, EhType internalType, String parameterName, GeneratedClass generatedClass) {
 
         if (ctx.commonTypes.isBoxed(internalType)) {
-            if (ctx.types.isSameType(internalType, ctx.commonTypes.boxedChar)) {
-                return Optional.of(e(functionalInterface, "$T::toCharacter", CharacterHelper.class));
+            if (internalType.equals(ctx.commonTypes.boxedChar)) {
+                return of(e(functionalInterface, "$T::toCharacter", CharacterHelper.class));
             }
             return Optional.of(e(functionalInterface, "$T::valueOf", internalType));
         }
-        if (ctx.commonTypes.isEnum(internalType)) {
+        if (internalType.isEnum()) {
             Expr key = e(ctx.commonTypes.string, "$L", parameterName);
             return Optional.of(e(
                     functionalInterface,
                     "$L -> $C",
                     parameterName,
-                    Enums.deserializationCode(generatedClass, internalType, key)));
+                    Enums.deserializationCode(generatedClass, (DeclaredEhType) internalType, key)));
         }
         return Optional.empty();
     }
@@ -151,8 +147,8 @@ public class Converters {
     public record Converter(
             Function<Expr, Expr> converter,
             Optional<Expr> methodReference,
-            TypeMirror internalType,
-            TypeMirror externalType,
+            EhType internalType,
+            EhType externalType,
             boolean nullable) {
         public Expr lambda() {
             return methodReference.orElseGet(() -> e(null, "e -> $C", converter.apply(e(null, "e"))));
@@ -160,8 +156,7 @@ public class Converters {
     }
 
     public record ConverterPrototypeKind(
-            Direction direction, TypeMirror internalType, TypeMirror externalType, boolean nullable)
-            implements PrototypeKind {
+            Direction direction, EhType internalType, EhType externalType, boolean nullable) implements PrototypeKind {
         @Override
         public CodeBlock.Builder generateCode(CodeGeneratorContext context) {
             throw new UnsupportedOperationException("Converter prototypes are not generated");

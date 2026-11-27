@@ -54,8 +54,9 @@ public abstract class AbstractJdbcGenerator<SELF extends AbstractJdbcGenerator<S
     }
 
     static Code preparedStatementSetter(Expr value, int paramIndex, TypedVariable psVar) {
-        if (value.type().getKind().isPrimitive()) {
-            String capitalized = StringUtils.capitalize(value.type().toString());
+        if (value.type().kind().isPrimitive()) {
+            String capitalized =
+                    StringUtils.capitalize(value.type().typeMirror().toString());
             return c("$C.set$L($L, $C)", psVar, capitalized, paramIndex, value);
         }
         return c("$C.setObject($L, $C)", psVar, paramIndex, value);

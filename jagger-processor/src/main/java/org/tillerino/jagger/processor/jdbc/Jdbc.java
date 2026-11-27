@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
-import javax.lang.model.type.TypeMirror;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.JdbcNamedParameter;
@@ -31,6 +30,7 @@ import org.tillerino.jagger.processor.config.ConfigProperty.PropagationKind;
 import org.tillerino.jagger.processor.features.IgnoreProperty;
 import org.tillerino.jagger.processor.features.Properties.OutputProperty;
 import org.tillerino.jagger.processor.util.Accessor.ReadAccessor;
+import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
@@ -156,7 +156,7 @@ public record Jdbc(JaggerContext ctx) {
             }
 
             InstantiatedVariable methodParam = getParam(paramMap, f.prefix);
-            TypeMirror paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
+            EhType paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
             List<OutputProperty> props =
                     switch (f.suffix) {
                         case ".#columns" -> ctx.properties.outputProperties(paramType, AnyConfig.empty(ctx));
@@ -195,7 +195,7 @@ public record Jdbc(JaggerContext ctx) {
             }
 
             InstantiatedVariable methodParam = getParam(paramMap, f.prefix);
-            TypeMirror paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
+            EhType paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
             List<OutputProperty> props =
                     switch (f.suffix) {
                         case ".#values" -> ctx.properties.outputProperties(paramType, AnyConfig.empty(ctx));
@@ -215,14 +215,14 @@ public record Jdbc(JaggerContext ctx) {
         return values;
     }
 
-    private List<OutputProperty> getPropertiesWhereIdIs(TypeMirror paramType, boolean value) {
+    private List<OutputProperty> getPropertiesWhereIdIs(EhType paramType, boolean value) {
         List<OutputProperty> allProps = ctx.properties.outputProperties(paramType, AnyConfig.empty(ctx));
         return allProps.stream()
                 .filter(p -> p.config().resolveProperty(ID_PROPERTY).value() == value)
                 .toList();
     }
 
-    private List<OutputProperty> getInsertProperties(TypeMirror paramType) {
+    private List<OutputProperty> getInsertProperties(EhType paramType) {
         List<OutputProperty> allProps = ctx.properties.outputProperties(paramType, AnyConfig.empty(ctx));
         return allProps.stream()
                 .filter(p -> p.config().resolveProperty(GENERATION_TYPE).value() == GenerationType.NONE)
@@ -295,7 +295,7 @@ public record Jdbc(JaggerContext ctx) {
                         String propertyName = parts[1];
                         InstantiatedVariable methodParam = paramMap.get(paramName);
                         if (methodParam != null) {
-                            TypeMirror paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
+                            EhType paramType = ctx.commonTypes.unwrapContainer(methodParam.type());
                             Map<String, ReadAccessor> properties = ctx.properties.listReadAccessors(paramType);
                             ReadAccessor accessor = properties.get(propertyName);
                             if (accessor == null) {
