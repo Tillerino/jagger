@@ -5,6 +5,7 @@ import static org.tillerino.jagger.processor.util.Expr.e;
 
 import jakarta.annotation.Nullable;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
 import javax.lang.model.type.*;
@@ -21,7 +22,7 @@ import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 import org.tillerino.jagger.processor.util.RebuildingTypeVisitor;
 
 public class Generics {
@@ -78,7 +79,13 @@ public class Generics {
     }
 
     public InstantiatedVariable applyTypeBindings(InstantiatedVariable v, Map<TypeVar, TypeMirror> bindings) {
-        return new InstantiatedVariable(v.elem(), applyTypeBindings(v.type(), bindings), v.name(), v.config());
+        return new InstantiatedVariable(
+                v.elem(),
+                applyTypeBindings(v.type(), bindings),
+                v.name(),
+                v.config(),
+                new AtomicReference<>(),
+                v.ctx());
     }
 
     public List<InstantiatedVariable> applyTypeBindingsToAll(
@@ -149,13 +156,17 @@ public class Generics {
             ExecutableElement methodElement,
             Map<TypeVar, TypeMirror> typeBindings,
             @Nullable LocationKind locationKind) {
-        List<InstantiatedVariable> parameters = methodElement.getParameters().stream()
-                .map(p -> new InstantiatedVariable(
-                        p,
-                        applyTypeBindings(p.asType(), typeBindings),
-                        p.getSimpleName().toString(),
-                        AnyConfig.create(p, LocationKind.PROPERTY, ctx)))
-                .toList();
+        List<InstantiatedVariable> parameters = new ArrayList<>();
+        for (VariableElement p : methodElement.getParameters()) {
+            InstantiatedVariable instantiatedVariable = new InstantiatedVariable(
+                    p,
+                    applyTypeBindings(p.asType(), typeBindings),
+                    p.getSimpleName().toString(),
+                    AnyConfig.create(p, LocationKind.PROPERTY, ctx),
+                    new AtomicReference<>(),
+                    ctx);
+            parameters.add(instantiatedVariable);
+        }
         Set<TypeVar> declaredTypeVars =
                 methodElement.getTypeParameters().stream().map(TypeVar::of).collect(Collectors.toUnmodifiableSet());
         return new InstantiatedMethod(

@@ -13,7 +13,7 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.databind.DatabindPrototypeDetector.DatabindPrototypeKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public abstract class AbstractCodeGeneratorStack<SELF extends AbstractCodeGeneratorStack<SELF>>
         extends AbstractCodeGenerator<SELF> {

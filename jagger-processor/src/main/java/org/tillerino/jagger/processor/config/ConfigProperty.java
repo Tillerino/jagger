@@ -134,13 +134,14 @@ public final class ConfigProperty<T> {
 
         @Override
         public Optional<PropertyOccurrence<T>> retrieve(Element element, JaggerContext ctx) {
-            return ctx
-                    .annotations
-                    .findAnnotation(element, annotationClass)
-                    .flatMap(valueRetriever::retrieve)
-                    .map(value -> new PropertyOccurrence<>(value, annotationClass + " on " + element))
-                    .stream()
-                    .findFirst();
+            Optional<AnnotationMirrorWrapper> annotation = ctx.annotations.findAnnotation(element, annotationClass);
+            if (annotation.isPresent()) {
+                Optional<T> value = valueRetriever.retrieve(annotation.get());
+                if (value.isPresent()) {
+                    return Optional.of(new PropertyOccurrence<>(value.get(), annotationClass + " on " + element));
+                }
+            }
+            return Optional.empty();
         }
 
         public interface AnnotationPropertyRetriever<T> {

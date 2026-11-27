@@ -6,20 +6,19 @@ import com.google.auto.service.AutoService;
 import com.squareup.javapoet.MethodSpec;
 import com.squareup.javapoet.TypeSpec;
 import com.squareup.javapoet.TypeSpec.Builder;
-import java.io.IOException;
+import java.io.Writer;
 import java.util.*;
 import java.util.ServiceLoader.Provider;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.annotation.processing.AbstractProcessor;
-import javax.annotation.processing.ProcessingEnvironment;
-import javax.annotation.processing.Processor;
-import javax.annotation.processing.RoundEnvironment;
+import javax.annotation.processing.*;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
 import javax.lang.model.util.ElementFilter;
+import javax.tools.JavaFileObject;
 import org.tillerino.jagger.annotations.JsonConfig;
+import org.tillerino.jagger.processor.GeneratedClass.WriteFileJob;
 import org.tillerino.jagger.processor.ext.BlueprintConfigurator;
 import org.tillerino.jagger.processor.ext.JaggerPlugin;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
@@ -69,28 +68,52 @@ public class JaggerProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-        long time = System.currentTimeMillis();
+        long start = System.currentTimeMillis();
         setupContext(processingEnv);
         findClassesCompiledByUs(roundEnv);
         collectPrototypelessBlueprints(roundEnv);
         collectPrototypeDetectors(roundEnv);
         // blueprint configurators run later so they can modify results of prototype detectors
         runBlueprintConfigurators(roundEnv);
-        generateCode();
+
+        List<WriteFileJob> jobs = generateCode();
+        long start2 = System.currentTimeMillis();
+        writeFiles(jobs);
         if (isJaggerDebug()) {
-            System.out.println("Jagger processor took " + (System.currentTimeMillis() - time) + "ms");
+            long end = System.currentTimeMillis();
+            System.out.printf("Jagger processor took %sms (%s ms writing files)%n", end - start, end - start2);
         }
         return true;
     }
 
+    private void writeFiles(List<WriteFileJob> jobs) {
+        // Writing files takes up more than half of the total processor time in the blown up test runs.
+        // I tried parallelizing this, but somehow that turned out slower.
+        // Care: createSourceFile cannot be parallelized, only the bit after.
+        for (WriteFileJob job : jobs) {
+            try {
+                JavaFileObject file = processingEnv.getFiler().createSourceFile(job.filename());
+
+                try (Writer writer = file.openWriter()) {
+                    job.javaPoetFile().writeTo(writer);
+                }
+            } catch (Exception e) {
+                logError(e, job.source());
+            }
+        }
+    }
+
     private void findClassesCompiledByUs(RoundEnvironment roundEnv) {
-        Stream.of(
+        TypeElement[] allAnnotations = Stream.of(
                         ctx.prototypeDetectors.keySet().stream(),
                         ctx.blueprintConfigurators.keySet().stream(),
                         Stream.of(JsonConfig.class.getCanonicalName()))
                 .flatMap(Function.identity())
                 .map(ctx.elements::getTypeElement)
-                .<Element>flatMap(t -> roundEnv.getElementsAnnotatedWith(t).stream())
+                .toArray(TypeElement[]::new);
+
+        roundEnv.getElementsAnnotatedWithAny(allAnnotations).stream()
+                .<Element>map(e -> e)
                 .map(elem -> {
                     while (elem != null) {
                         if (elem instanceof TypeElement te) {
@@ -118,8 +141,7 @@ public class JaggerProcessor extends AbstractProcessor {
     }
 
     private void collectPrototypeDetectors(RoundEnvironment roundEnv) {
-        Set<TypeElement> types = ctx.prototypeDetectors.keySet().stream()
-                .flatMap(t -> roundEnv.getElementsAnnotatedWith(ctx.elements.getTypeElement(t)).stream())
+        Set<TypeElement> types = elementsAnnotatedWith(roundEnv, ctx.prototypeDetectors.keySet()).stream()
                 .filter(elem -> elem.getKind() == ElementKind.METHOD)
                 .map(el -> (TypeElement) el.getEnclosingElement())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
@@ -133,9 +155,7 @@ public class JaggerProcessor extends AbstractProcessor {
     }
 
     private void runBlueprintConfigurators(RoundEnvironment roundEnv) {
-        LinkedHashSet<? extends Element> allElements = ctx.blueprintConfigurators.keySet().stream()
-                .flatMap(t -> roundEnv.getElementsAnnotatedWith(ctx.elements.getTypeElement(t)).stream())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Set<? extends Element> allElements = elementsAnnotatedWith(roundEnv, ctx.blueprintConfigurators.keySet());
         for (TypeElement type : ElementFilter.typesIn(allElements)) {
             for (AnnotationMirror annotationMirror : type.getAnnotationMirrors()) {
                 BlueprintConfigurator configurator = ctx.blueprintConfigurators.get(
@@ -148,7 +168,16 @@ public class JaggerProcessor extends AbstractProcessor {
         }
     }
 
-    private void generateCode() {
+    private Set<? extends Element> elementsAnnotatedWith(
+            RoundEnvironment roundEnv, Collection<String> annotationTypes) {
+        TypeElement[] allAnnotations = annotationTypes.stream()
+                .map(ctx.elements::getTypeElement)
+                .filter(Objects::nonNull)
+                .toArray(TypeElement[]::new);
+        return roundEnv.getElementsAnnotatedWithAny(allAnnotations);
+    }
+
+    private List<WriteFileJob> generateCode() {
         // blueprints are sorted so that the providers from breaking up circles remain in stable places. blueprints
         // with auto-templates are generated last, since other blueprints may add prototypes to them while generating.
         ArrayList<JaggerBlueprint> blueprintsSorted = new ArrayList<>(ctx.blueprints.values());
@@ -190,13 +219,15 @@ public class JaggerProcessor extends AbstractProcessor {
             }
         }
 
+        List<WriteFileJob> jobs = new ArrayList<>();
         for (GeneratedClass generatedClass : toBeWritten) {
             try {
-                finishGenerationAndWriteCompilationUnit(generatedClass, others);
-            } catch (IOException e) {
+                jobs.add(finishGeneration(generatedClass, others));
+            } catch (Exception e) {
                 logError(e, generatedClass.blueprint.typeElement);
             }
         }
+        return jobs;
     }
 
     private GeneratedClass generateMethods(JaggerBlueprint blueprint) {
@@ -221,12 +252,12 @@ public class JaggerProcessor extends AbstractProcessor {
         return generatedClass;
     }
 
-    private void finishGenerationAndWriteCompilationUnit(
-            GeneratedClass generatedClass, Map<JaggerBlueprint, GeneratedClass> others) throws IOException {
+    private WriteFileJob finishGeneration(GeneratedClass generatedClass, Map<JaggerBlueprint, GeneratedClass> others) {
         generatedClass.buildFields(others);
         ctx.codeGeneration.addRequiredConstructors(generatedClass);
-        generatedClass.writeFile(processingEnv.getFiler());
+        WriteFileJob job = generatedClass.getJob();
         generatedClass.verificationForBlueprint.finish();
+        return job;
     }
 
     private MethodSpec generateMethod(JaggerPrototype method, GeneratedClass generatedClass) {

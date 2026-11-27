@@ -147,3 +147,19 @@ release:
     # maven can change formatting of poms, so we apply spotless again
     mvn release:prepare -DtagNameFormat=@{project.version} '-DpreparationGoals=clean spotless:apply verify' -DcompletionGoals=spotless:apply '-Darguments=-Dmaven.build.cache.skipCache=true'
     mvn release:perform -P release '-Darguments=-Dmaven.build.cache.skipCache=true --projects jagger-processor --also-make'
+
+blow-up-test-files:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  cd jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests
+  for i in {2..50}; do
+    cp -r base base$i; find base$i -type f -exec sed -i "s/.base/.base$i/g" {} \;
+  done
+
+clean-up-test-files:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  cd jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests
+  for i in {2..50}; do
+    rm -r base$i
+  done

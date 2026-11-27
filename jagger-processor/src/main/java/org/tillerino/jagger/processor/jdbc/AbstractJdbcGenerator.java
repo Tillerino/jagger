@@ -12,7 +12,7 @@ import org.tillerino.jagger.processor.jdbc.JdbcPrototypeDetector.JdbcPrototypeKi
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public abstract class AbstractJdbcGenerator<SELF extends AbstractJdbcGenerator<SELF>>
         extends AbstractCodeGenerator<SELF> {

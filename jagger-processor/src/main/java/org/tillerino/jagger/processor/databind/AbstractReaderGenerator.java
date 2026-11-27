@@ -50,7 +50,7 @@ import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.ExprWrapper;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerator<SELF>>
         extends AbstractCodeGeneratorStack<SELF> {
@@ -503,7 +503,12 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         if (properties != null) {
             readCreator(properties.method());
         } else {
-            Polymorphism.of(element, ctx).ifPresentOrElse(this::readPolymorphicObject, () -> readObjectFields(element));
+            Optional<Polymorphism> polymorphism = Polymorphism.of(element, ctx);
+            if (polymorphism.isPresent()) {
+                readPolymorphicObject(polymorphism.get());
+            } else {
+                readObjectFields(element);
+            }
         }
     }
 

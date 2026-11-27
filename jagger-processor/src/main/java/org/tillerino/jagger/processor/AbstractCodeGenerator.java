@@ -10,7 +10,7 @@ import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Code.Flattened;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class AbstractCodeGenerator<SELF extends AbstractCodeGenerator<SELF>> {
     protected final CodeBlock.Builder code;

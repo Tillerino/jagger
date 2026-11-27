@@ -41,9 +41,14 @@ public class ConfigProperties {
     }
 
     List<InstantiatedProperty> instantiate(Element element, LocationKind elementType) {
-        return retrievers.stream()
-                .<InstantiatedProperty>flatMap(prop -> prop.instantiate(element, elementType, ctx).stream())
-                .toList();
+        List<InstantiatedProperty> properties = new ArrayList<>();
+        for (PropertyAndRetrievers<?> retriever : retrievers) {
+            Optional<? extends InstantiatedProperty<?>> prop = retriever.instantiate(element, elementType, ctx);
+            if (prop.isPresent()) {
+                properties.add(prop.get());
+            }
+        }
+        return properties;
     }
 
     record PropertyAndRetrievers<T>(ConfigProperty<T> prop, List<ConfigPropertyRetriever<T>> retrievers) {
@@ -52,13 +57,17 @@ public class ConfigProperties {
             if (!prop.locationKind.contains(elementType)) {
                 return Optional.empty();
             }
-            return retrievers.stream()
-                    .flatMap(retriever -> retriever
-                            .retrieve(element, ctx)
-                            .map(occurrence -> new InstantiatedProperty<>(
-                                    prop, elementType, occurrence.value(), occurrence.sourceLocation()))
-                            .stream())
-                    .reduce(prop.merger::merge);
+            InstantiatedProperty<T> inst = null;
+            for (ConfigPropertyRetriever<T> retriever : retrievers) {
+                Optional<PropertyOccurrence<T>> occ = retriever.retrieve(element, ctx);
+                if (occ.isEmpty()) {
+                    continue;
+                }
+                InstantiatedProperty<T> local = new InstantiatedProperty<>(
+                        prop, elementType, occ.get().value(), occ.get().sourceLocation());
+                inst = inst == null ? local : prop.merger.merge(inst, local);
+            }
+            return Optional.ofNullable(inst);
         }
     }
 }

@@ -30,7 +30,7 @@ import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.Expr.ExprWrapper;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerator<SELF>>
         extends AbstractCodeGeneratorStack<SELF> {
@@ -287,15 +287,17 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
                     .build();
             nextControlFlow("else");
         }
-        TypeElement typeElement = (TypeElement) declaredType.asElement();
-        Polymorphism.of(typeElement, ctx)
-                .ifPresentOrElse(
-                        this::writePolymorphicObject,
-                        () -> inGuardedObject(() -> {
-                            code.add("\n");
-                            writeObjectPropertiesAsFields();
-                            code.add("\n");
-                        }));
+
+        Optional<Polymorphism> polymorphism = Polymorphism.of((TypeElement) declaredType.asElement(), ctx);
+        if (polymorphism.isPresent()) {
+            writePolymorphicObject(polymorphism.get());
+        } else {
+            inGuardedObject(() -> {
+                code.add("\n");
+                writeObjectPropertiesAsFields();
+                code.add("\n");
+            });
+        }
         referenceSetup.ifPresent(__ -> endControlFlow());
     }
 

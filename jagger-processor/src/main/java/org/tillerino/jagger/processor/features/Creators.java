@@ -2,6 +2,7 @@ package org.tillerino.jagger.processor.features;
 
 import java.util.*;
 import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
@@ -18,10 +19,12 @@ import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.Expr;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class Creators {
     protected final JaggerContext ctx;
+
+    protected final Map<TypeElement, Optional<Converter>> jsonValueMethodCache = new LinkedHashMap<>();
 
     public Creators(JaggerContext ctx) {
         this.ctx = ctx;
@@ -103,6 +106,14 @@ public class Creators {
     }
 
     public Optional<Converter> findJsonValueMethod(TypeMirror dtoType) {
+        if (!(dtoType instanceof DeclaredType dt) || !dt.getTypeArguments().isEmpty()) {
+            return doFindJsonValueMethod(dtoType);
+        }
+        return jsonValueMethodCache.computeIfAbsent(
+                (TypeElement) dt.asElement(), dtoType1 -> doFindJsonValueMethod(dtoType));
+    }
+
+    private Optional<Converter> doFindJsonValueMethod(TypeMirror dtoType) {
         return Polymorphism.typeHierarchyBfs(dtoType, ctx, type -> {
             for (InstantiatedMethod method : ctx.generics.instantiateMethods(type, LocationKind.BLUEPRINT)) {
                 if (method.findAnnotation("com.fasterxml.jackson.annotation.JsonValue")

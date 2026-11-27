@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerProcessor.Trigger;
@@ -14,7 +13,7 @@ import org.tillerino.jagger.processor.config.ConfigProperty;
 import org.tillerino.jagger.processor.ext.PrototypeKind;
 import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 import org.tillerino.jagger.processor.util.PrototypeInScope;
 import org.tillerino.jagger.processor.util.PrototypeInScope.FromParameter;
 import org.tillerino.jagger.processor.util.PrototypeInScope.FromPrototype;
@@ -48,10 +47,10 @@ public record JaggerPrototype(
     public List<PrototypeInScope> listPrototypesInScope(AnyConfig config) {
         List<PrototypeInScope> prototypes = new ArrayList<>();
         for (InstantiatedVariable parameter : method.parameters()) {
-            if (!(parameter.type() instanceof DeclaredType dt)) {
-                continue;
+            JaggerBlueprint paramBlueprint = parameter.blueprint();
+            if (paramBlueprint != null) {
+                paramBlueprint.prototypes.forEach(pt -> prototypes.add(new FromParameter(parameter, pt)));
             }
-            JaggerBlueprint.of(dt, ctx).prototypes.forEach(pt -> prototypes.add(new FromParameter(parameter, pt)));
         }
         blueprint.prototypes.forEach(pt -> prototypes.add(new FromPrototype(pt)));
         config.reversedUses().forEach(use -> use.prototypes.forEach(pt -> prototypes.add(new FromPrototype(pt))));

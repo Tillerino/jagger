@@ -12,7 +12,7 @@ import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Membe
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
 import org.tillerino.jagger.processor.util.Code;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class NanojsonWriterGenerator extends AbstractWriterGenerator<NanojsonWriterGenerator> {
     private final InstantiatedVariable generatorVariable;

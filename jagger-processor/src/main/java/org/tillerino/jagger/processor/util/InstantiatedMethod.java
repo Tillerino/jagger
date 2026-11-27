@@ -6,10 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.ExecutableElement;
-import javax.lang.model.element.Modifier;
-import javax.lang.model.element.VariableElement;
+import javax.lang.model.element.*;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import lombok.With;
@@ -19,7 +16,6 @@ import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.features.Generics.TypeVar;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
-import org.tillerino.jagger.processor.util.Code.AnyVariable;
 
 /**
  * Need this to instantiate generics.
@@ -144,7 +140,7 @@ public record InstantiatedMethod(
     }
 
     public boolean hasParameterAssignableFrom(TypeMirror t, JaggerContext ctx) {
-        return parameters.stream().anyMatch(p -> ctx.commonTypes.isAssignable(t, p.type));
+        return parameters.stream().anyMatch(p -> ctx.commonTypes.isAssignable(t, p.type()));
     }
 
     public Optional<AnnotationMirrorWrapper> findAnnotation(String annotationType) {
@@ -175,48 +171,10 @@ public record InstantiatedMethod(
         for (int i = 0; i < instantiatedVariables.size(); i++) {
             InstantiatedVariable parameter = instantiatedVariables.get(i);
             InstantiatedVariable superParameter = superMethod.parameters.get(i);
-            if (!ctx.commonTypes.isErasureAssignableToErasure(superParameter.type, parameter.type)) {
+            if (!ctx.commonTypes.isErasureAssignableToErasure(superParameter.type(), parameter.type())) {
                 return false;
             }
         }
         return true;
-    }
-
-    public record InstantiatedVariable(VariableElement elem, TypeMirror type, String name, AnyConfig config)
-            implements AnyVariable {
-
-        @Override
-        public String toString() {
-            return ShortName.of(type) + " " + name();
-        }
-
-        @Override
-        public Flattened flatten() {
-            return Flattened.of("$L", name);
-        }
-
-        @Override
-        public Expr subst(Expr needle, Expr replacement) {
-            return needle instanceof AnyVariable v && v.variableName().equals(name) ? replacement : this;
-        }
-
-        @Override
-        public boolean isQuick() {
-            return true;
-        }
-
-        @Override
-        public String variableName() {
-            return name;
-        }
-
-        public boolean isNullable() {
-            return elem().getAnnotationMirrors().stream()
-                    .anyMatch(a -> a.getAnnotationType()
-                            .asElement()
-                            .getSimpleName()
-                            .toString()
-                            .equals("Nullable"));
-        }
     }
 }

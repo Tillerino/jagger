@@ -8,7 +8,6 @@ import javax.lang.model.type.TypeMirror;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerPrototype;
 import org.tillerino.jagger.processor.features.Generics.TypeVar;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
 
 /** A method that is available to a prototype and knows how to obtain the instance it is called on. */
 public sealed interface PrototypeInScope {

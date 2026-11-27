@@ -9,7 +9,7 @@ import org.tillerino.jagger.helpers.Jackson2JsonParserReaderHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.Expr.TypedVariable;
-import org.tillerino.jagger.processor.util.InstantiatedMethod.InstantiatedVariable;
+import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
 public class Jackson2JsonParserReaderGenerator extends AbstractReaderGenerator<Jackson2JsonParserReaderGenerator> {
     private final InstantiatedVariable parserVariable;

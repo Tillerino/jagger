@@ -5,19 +5,15 @@ import static org.tillerino.jagger.processor.util.Expr.e;
 import com.squareup.javapoet.*;
 import com.squareup.javapoet.FieldSpec.Builder;
 import jakarta.annotation.Nullable;
-import java.io.IOException;
-import java.io.Writer;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import javax.annotation.processing.Filer;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.ElementFilter;
-import javax.tools.JavaFileObject;
 import org.apache.commons.lang3.StringUtils;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.features.Enums.EnumValuesField;
@@ -141,15 +137,13 @@ public class GeneratedClass {
         return typeBuilder.fieldSpecs.stream().filter(f -> f.hasModifier(Modifier.FINAL) && f.initializer.isEmpty());
     }
 
-    public void writeFile(Filer filer) throws IOException {
-        JavaFileObject sourceFile = filer.createSourceFile(blueprint.generatedClassName());
-        try (Writer writer = sourceFile.openWriter()) {
-            JavaFile.Builder builder = JavaFile.builder(blueprint.className.packageName(), typeBuilder.build());
-            fileBuilderMods.forEach(mod -> mod.accept(builder));
-            JavaFile file = builder.build();
-            file.writeTo(writer);
-        }
+    public WriteFileJob getJob() {
+        JavaFile.Builder builder = JavaFile.builder(blueprint.className.packageName(), typeBuilder.build());
+        fileBuilderMods.forEach(mod -> mod.accept(builder));
+        return new WriteFileJob(builder.build(), blueprint.generatedClassName(), blueprint.typeElement);
     }
+
+    public record WriteFileJob(JavaFile javaPoetFile, String filename, TypeElement source) {}
 
     @Override
     public String toString() {
