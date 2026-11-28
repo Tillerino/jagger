@@ -2,8 +2,8 @@ package org.tillerino.jagger.processor;
 
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import com.squareup.javapoet.*;
-import com.squareup.javapoet.FieldSpec.Builder;
+import com.palantir.javapoet.*;
+import com.palantir.javapoet.FieldSpec.Builder;
 import jakarta.annotation.Nullable;
 import java.util.*;
 import java.util.function.Consumer;
@@ -28,6 +28,8 @@ public class GeneratedClass {
     Map<String, EnumValuesField> enumFields = new LinkedHashMap<>();
     Map<String, RequiredField> requiredFields = new LinkedHashMap<>();
     public final TypeSpec.Builder typeBuilder;
+    /* Javapoet does not allow us reading back the fields, so we need to keep our own copy. Use addField instead of typeBuilder.addField! */
+    public final List<FieldSpec> fieldSpecs = new ArrayList<>();
     public final List<Consumer<JavaFile.Builder>> fileBuilderMods = new ArrayList<>();
     private final JaggerContext ctx;
     public final JaggerBlueprint blueprint;
@@ -90,14 +92,13 @@ public class GeneratedClass {
     }
 
     public void buildFields(Map<JaggerBlueprint, GeneratedClass> others) {
-        delegateeFields.values().forEach(value -> value.writeField(typeBuilder, others));
+        delegateeFields.values().forEach(value -> value.writeField(this, others));
         enumFields
                 .values()
                 .forEach(value -> value.createFields()
-                        .forEach(f ->
-                                typeBuilder.addField(f.addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
-                                        .build())));
-        requiredFields.values().forEach(value -> value.writeField(typeBuilder));
+                        .forEach(f -> addField(f.addModifiers(Modifier.PRIVATE, Modifier.STATIC, Modifier.FINAL)
+                                .build())));
+        requiredFields.values().forEach(value -> value.writeField(this));
     }
 
     public Expr requiredField(EhType type) {
@@ -132,8 +133,15 @@ public class GeneratedClass {
         return false;
     }
 
+    public void addField(FieldSpec spec) {
+        typeBuilder.addField(spec);
+        fieldSpecs.add(spec);
+    }
+
     public Stream<FieldSpec> uninitializedFields() {
-        return typeBuilder.fieldSpecs.stream().filter(f -> f.hasModifier(Modifier.FINAL) && f.initializer.isEmpty());
+        return fieldSpecs.stream()
+                .filter(f -> f.modifiers().contains(Modifier.FINAL)
+                        && f.initializer().isEmpty());
     }
 
     public WriteFileJob getJob() {
@@ -150,7 +158,7 @@ public class GeneratedClass {
     }
 
     record DelegateeField(String name, JaggerBlueprint blueprint, boolean implAsType, PotentialProviderCall access) {
-        private void writeField(TypeSpec.Builder classBuilder, Map<JaggerBlueprint, GeneratedClass> others) {
+        private void writeField(GeneratedClass generatedClass, Map<JaggerBlueprint, GeneratedClass> others) {
             GeneratedClass other = others.get(blueprint);
             TopLevelClassName impl = this.blueprint().className.impl();
             ClassName implName = ClassName.get(impl.packageName(), impl.className());
@@ -170,7 +178,7 @@ public class GeneratedClass {
                 builder.initializer("new $T()", TypeName.get(blueprint.typeElement.asType()));
             }
 
-            classBuilder.addField(builder.build());
+            generatedClass.addField(builder.build());
         }
 
         private boolean hasInitializer(Map<JaggerBlueprint, GeneratedClass> others) {
@@ -197,9 +205,9 @@ public class GeneratedClass {
     }
 
     public record RequiredField(String name, EhType type) {
-        private void writeField(TypeSpec.Builder classBuilder) {
+        private void writeField(GeneratedClass generatedClass) {
             FieldSpec.Builder field = FieldSpec.builder(type.javapoet(), name, Modifier.PRIVATE, Modifier.FINAL);
-            classBuilder.addField(field.build());
+            generatedClass.addField(field.build());
         }
     }
 

@@ -9,7 +9,7 @@ import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Exceptions.runWithContext;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import java.util.*;

@@ -2,7 +2,7 @@ package org.tillerino.jagger.processor.databind;
 
 import static org.tillerino.jagger.processor.util.Code.c;
 
-import com.squareup.javapoet.ClassName;
+import com.palantir.javapoet.ClassName;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.JakartaJsonParserHelper;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;

@@ -1,6 +1,6 @@
 package org.tillerino.jagger.processor.jdbc;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

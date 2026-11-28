@@ -2,8 +2,8 @@ package org.tillerino.jagger.processor.features;
 
 import static org.tillerino.jagger.processor.config.ConfigProperty.createConfigProperty;
 
-import com.squareup.javapoet.*;
-import com.squareup.javapoet.TypeSpec.Builder;
+import com.palantir.javapoet.*;
+import com.palantir.javapoet.TypeSpec.Builder;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -182,8 +182,8 @@ public class CodeGeneration {
 
     private void addAndInitializeFieldsInConstructor(List<FieldSpec> finalFields, MethodSpec.Builder builder) {
         for (FieldSpec finalField : finalFields) {
-            builder.addParameter(finalField.type, finalField.name);
-            builder.addStatement("this.$L = $L", finalField.name, finalField.name);
+            builder.addParameter(finalField.type(), finalField.name());
+            builder.addStatement("this.$L = $L", finalField.name(), finalField.name());
         }
     }
 

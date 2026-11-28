@@ -3,7 +3,7 @@ package org.tillerino.jagger.processor.databind;
 import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.*;
 import javax.lang.model.type.*;
 import lombok.Getter;

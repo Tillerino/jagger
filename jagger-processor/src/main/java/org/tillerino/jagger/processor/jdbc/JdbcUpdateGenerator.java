@@ -2,7 +2,7 @@ package org.tillerino.jagger.processor.jdbc;
 
 import static org.tillerino.jagger.processor.util.Code.c;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;

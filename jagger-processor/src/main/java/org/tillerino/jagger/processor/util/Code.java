@@ -1,6 +1,6 @@
 package org.tillerino.jagger.processor.util;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.*;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;

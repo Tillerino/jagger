@@ -3,7 +3,7 @@ package org.tillerino.jagger.processor.features;
 import static java.util.Optional.of;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.*;
 import java.util.function.Function;
 import org.tillerino.jagger.helpers.CharacterHelper;

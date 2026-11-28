@@ -5,8 +5,8 @@ import static org.tillerino.jagger.processor.features.PropertyName.resolveProper
 import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import com.squareup.javapoet.ClassName;
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.ClassName;
+import com.palantir.javapoet.CodeBlock;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.*;

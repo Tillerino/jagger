@@ -2,7 +2,7 @@ package org.tillerino.jagger.processor.ext;
 
 import static java.util.Arrays.asList;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.*;
 import java.util.stream.Stream;
 import org.tillerino.jagger.processor.GeneratedClass;

@@ -4,7 +4,7 @@ import static org.tillerino.jagger.api.JaggerReader.Advance.CONSUME;
 import static org.tillerino.jagger.api.JaggerReader.Advance.KEEP;
 import static org.tillerino.jagger.processor.util.Code.c;
 
-import com.squareup.javapoet.ClassName;
+import com.palantir.javapoet.ClassName;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.api.JaggerReader;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;

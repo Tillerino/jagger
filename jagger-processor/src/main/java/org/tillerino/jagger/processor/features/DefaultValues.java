@@ -1,6 +1,6 @@
 package org.tillerino.jagger.processor.features;
 
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.*;
 import javax.lang.model.element.ExecutableElement;
 import org.tillerino.jagger.processor.GeneratedClass;

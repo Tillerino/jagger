@@ -1,8 +1,8 @@
 package org.tillerino.jagger.tests.plugins;
 
 import com.google.auto.service.AutoService;
-import com.squareup.javapoet.CodeBlock;
-import com.squareup.javapoet.CodeBlock.Builder;
+import com.palantir.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock.Builder;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Target;
 import java.util.Collection;

@@ -41,7 +41,7 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <groupId>com.squareup</groupId>
+            <groupId>com.palantir.javapoet</groupId>
             <artifactId>javapoet</artifactId>
         </dependency>
         <dependency>
@@ -97,7 +97,7 @@
                                     <include>org.tillerino.jagger:*</include>
                                     <include>org.apache.commons:*</include>
                                     <!-- Apache License 2.0, obviously :) -->
-                                    <include>com.squareup:javapoet</include>
+                                    <include>com.palantir.javapoet:javapoet</include>
                                     <!-- Apache License 2.0 -->
                                     <include>com.github.jsqlparser:jsqlparser</include>
                                     <!-- Dual-licensed, we choose Apache License 2.0 -->
@@ -109,8 +109,8 @@
                                     <shadedPattern>org.tillerino.jagger.shaded.org.apache</shadedPattern>
                                 </relocation>
                                 <relocation>
-                                    <pattern>com.squareup</pattern>
-                                    <shadedPattern>org.tillerino.jagger.shaded.com.squareup</shadedPattern>
+                                    <pattern>com.palantir</pattern>
+                                    <shadedPattern>org.tillerino.jagger.shaded.com.palantir</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>net.sf.jsqlparser</pattern>

@@ -1,7 +1,7 @@
 package org.tillerino.jagger.tests.plugins;
 
 import com.google.auto.service.AutoService;
-import com.squareup.javapoet.CodeBlock;
+import com.palantir.javapoet.CodeBlock;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
