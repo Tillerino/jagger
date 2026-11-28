@@ -50,7 +50,8 @@ class EhTypeTest {
 
         TypeMirror string = string(ctx);
         DeclaredType boxOfT = ctx.types.getDeclaredType(box, t);
-        EhType bound = EhType.from(boxOfT, ctx).applyTypeBindings(Map.of(TypeVar.of(t, ctx), EhType.from(string, ctx)));
+        EhType bound =
+                EhType.from(boxOfT, ctx).applyTypeBindings(Map.of(EhType.from(t, ctx), EhType.from(string, ctx)));
 
         assertThat(ctx.types.isSameType(bound.typeMirror(), ctx.types.getDeclaredType(box, string)))
                 .isTrue();
@@ -78,10 +79,8 @@ class EhTypeTest {
 
         EhType bound = EhType.from(innerOfTU, ctx)
                 .applyTypeBindings(Map.of(
-                        TypeVar.of(tOuter, ctx),
-                        EhType.from(string, ctx),
-                        TypeVar.of(uInner, ctx),
-                        EhType.from(integer, ctx)));
+                        EhType.from(tOuter, ctx), EhType.from(string, ctx),
+                        EhType.from(uInner, ctx), EhType.from(integer, ctx)));
 
         DeclaredType expected = ctx.types.getDeclaredType(ctx.types.getDeclaredType(outer, string), inner, integer);
 
@@ -177,7 +176,7 @@ class EhTypeTest {
         TypeElement box = ctx.elements.getTypeElement("test.Box");
         TypeVariable t = (TypeVariable) box.getTypeParameters().get(0).asType();
         EhType boxOfT = EhType.from(ctx.types.getDeclaredType(box, t), ctx);
-        TypeVar typeVar = TypeVar.of(t, ctx);
+        TypeVar typeVar = EhType.from(t, ctx);
 
         assertThat(boxOfT.applyTypeBindings(Map.of(typeVar, typeVar))).isSameAs(boxOfT);
     }

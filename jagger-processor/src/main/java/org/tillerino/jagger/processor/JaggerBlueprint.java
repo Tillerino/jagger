@@ -44,8 +44,7 @@ public final class JaggerBlueprint {
                 AnyConfig.create(element, LocationKind.BLUEPRINT, ctx),
                 ctx);
 
-        for (InstantiatedMethod method :
-                ctx.generics.instantiateAllMethodsFromTypeHierarchy(type, LocationKind.PROTOTYPE)) {
+        for (InstantiatedMethod method : ctx.generics.instantiateAllMethodsFromTypeHierarchy(type)) {
             ctx.detectPrototype(method)
                     .ifPresent(kind -> blueprint.prototypes.add(JaggerPrototype.of(
                             blueprint, method, kind, ctx, true, new JaggerProcessor.Trigger(method.element()))));

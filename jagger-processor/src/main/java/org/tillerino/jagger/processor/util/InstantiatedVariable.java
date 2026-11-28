@@ -53,8 +53,7 @@ public record InstantiatedVariable(
 
     public JaggerBlueprint blueprint() {
         if (lazyBlueprint.get() == null && type instanceof DeclaredEhType dt) {
-            JaggerBlueprint blueprint =
-                    dt.typeArguments().isEmpty() ? ctx.blueprint(dt.element()) : JaggerBlueprint.of(type, ctx);
+            JaggerBlueprint blueprint = ctx.blueprint(dt);
             lazyBlueprint.set(blueprint);
         }
         return lazyBlueprint.get();

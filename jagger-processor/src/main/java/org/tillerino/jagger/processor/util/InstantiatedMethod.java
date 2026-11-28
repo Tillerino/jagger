@@ -13,7 +13,6 @@ import lombok.With;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
-import org.tillerino.jagger.processor.config.AnyConfig;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.EhType.TypeVar;
 
@@ -28,7 +27,6 @@ public record InstantiatedMethod(
         List<InstantiatedVariable> parameters,
         ExecutableElement element,
         Set<TypeVar> freeTypeVars,
-        AnyConfig config,
         JaggerContext ctx)
         implements Named {
 
@@ -138,7 +136,7 @@ public record InstantiatedMethod(
     }
 
     public InstantiatedMethod withName(String name) {
-        return new InstantiatedMethod(name, returnType, parameters, element, freeTypeVars, config, ctx);
+        return new InstantiatedMethod(name, returnType, parameters, element, freeTypeVars, ctx);
     }
 
     public boolean overrides(InstantiatedMethod superMethod) {

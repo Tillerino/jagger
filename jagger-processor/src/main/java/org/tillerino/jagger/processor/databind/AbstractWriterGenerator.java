@@ -78,21 +78,22 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         if (type instanceof PrimitiveEhType pt) {
             return new Primitive(pt);
         }
-        Optional<Converter> converter = ctx.converters
-                .findOutputConverter(type, prototype, config, generatedClass, avoidVariableNames())
-                .or(() -> ctx.creators.findJsonValueMethod(type));
-        if (converter.isPresent()) {
+        Converter converter =
+                ctx.converters.findOutputConverter(type, prototype, config, generatedClass, avoidVariableNames());
+        if (converter == null) {
+            converter = ctx.creators.findJsonValueMethod(type);
+        }
+        if (converter != null) {
             if (ctx.references.isConfigured(type)) {
                 throw References.converterConflict(type);
             }
-            Converter c = converter.get();
-            return new Converted(c);
+            return new Converted(converter);
         }
         if (ctx.commonTypes.isBoxed(type)) {
             return new Boxed(((DeclaredEhType) type).unboxed());
         }
-        if (ctx.commonTypes.isString(type) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
-            return new Text(ctx.commonTypes.isString(type) ? StringKind.STRING : StringKind.CHAR_ARRAY);
+        if (type.equals(ctx.commonTypes.string) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
+            return new Text(type.equals(ctx.commonTypes.string) ? StringKind.STRING : StringKind.CHAR_ARRAY);
         }
         if (type.isEnum()) {
             return new EnumValue((DeclaredEhType) type);
@@ -267,12 +268,16 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
             return new Member(rawKeyExpr);
         } else if (keyWrittenType instanceof Boxed) {
             return new Member(e(ctx.commonTypes.string, "$T.valueOf($C)", String.class, rawKeyExpr));
-        } else if (keyWrittenType instanceof Converted converted
-                && ctx.commonTypes.isString(converted.c.externalType())) {
-            return new Member(converted.c.converter().apply(rawKeyExpr));
-        } else if (keyWrittenType instanceof EnumValue enumValue) {
-            return new Member(
-                    e(ctx.commonTypes.string, Enums.serializationCode(generatedClass, enumValue.enumType, rawKeyExpr)));
+        } else {
+            if (keyWrittenType instanceof Converted converted) {
+                if (converted.c.externalType().equals(ctx.commonTypes.string)) {
+                    return new Member(converted.c.converter().apply(rawKeyExpr));
+                }
+            } else if (keyWrittenType instanceof EnumValue enumValue) {
+                return new Member(e(
+                        ctx.commonTypes.string,
+                        Enums.serializationCode(generatedClass, enumValue.enumType, rawKeyExpr)));
+            }
         }
 
         throw new ContextedRuntimeException("Map keys must be serialized as strings")

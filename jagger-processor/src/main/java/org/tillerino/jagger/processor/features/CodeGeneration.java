@@ -248,7 +248,7 @@ public class CodeGeneration {
                     .addContextValue("type", declaredType);
         }
         EhType typeArgument = declaredType.typeArguments().get(0);
-        for (InstantiatedMethod instantiateMethod : ctx.generics.instantiateMethods(declaredType, null)) {
+        for (InstantiatedMethod instantiateMethod : declaredType.ownMethods()) {
             if (instantiateMethod.parameters().isEmpty()
                     && instantiateMethod.returnType().equals(typeArgument)) {
                 return "%s.%s()".formatted(literal, instantiateMethod.name());

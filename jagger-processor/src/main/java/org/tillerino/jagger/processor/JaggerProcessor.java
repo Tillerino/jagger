@@ -9,13 +9,12 @@ import com.squareup.javapoet.TypeSpec.Builder;
 import java.io.Writer;
 import java.util.*;
 import java.util.ServiceLoader.Provider;
-import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import javax.annotation.processing.*;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
 import javax.lang.model.util.ElementFilter;
+import javax.lang.model.util.SimpleElementVisitor14;
 import javax.tools.JavaFileObject;
 import org.tillerino.jagger.annotations.JsonConfig;
 import org.tillerino.jagger.processor.GeneratedClass.WriteFileJob;
@@ -25,6 +24,7 @@ import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.CodeGeneration;
 import org.tillerino.jagger.processor.features.Templates;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
+import org.tillerino.jagger.processor.util.EhType;
 
 @AutoService(Processor.class)
 public class JaggerProcessor extends AbstractProcessor {
@@ -104,27 +104,20 @@ public class JaggerProcessor extends AbstractProcessor {
     }
 
     private void findClassesCompiledByUs(RoundEnvironment roundEnv) {
-        TypeElement[] allAnnotations = Stream.of(
-                        ctx.prototypeDetectors.keySet().stream(),
-                        ctx.blueprintConfigurators.keySet().stream(),
-                        Stream.of(JsonConfig.class.getCanonicalName()))
-                .flatMap(Function.identity())
-                .map(ctx.elements::getTypeElement)
-                .toArray(TypeElement[]::new);
-
-        roundEnv.getElementsAnnotatedWithAny(allAnnotations).stream()
-                .<Element>map(e -> e)
-                .map(elem -> {
-                    while (elem != null) {
-                        if (elem instanceof TypeElement te) {
-                            return te;
+        for (Element rootElement : roundEnv.getRootElements()) {
+            rootElement.accept(
+                    new SimpleElementVisitor14<>() {
+                        @Override
+                        public Object visitType(TypeElement e, Object o) {
+                            ctx.classesCompiledByUs.add(e);
+                            for (Element enclosedElement : e.getEnclosedElements()) {
+                                enclosedElement.accept(this, o);
+                            }
+                            return null;
                         }
-                        elem = elem.getEnclosingElement();
-                    }
-                    return null;
-                })
-                .filter(Objects::nonNull)
-                .forEach(ctx.classesCompiledByUs::add);
+                    },
+                    null);
+        }
     }
 
     private void collectPrototypelessBlueprints(RoundEnvironment roundEnv) {
@@ -133,7 +126,7 @@ public class JaggerProcessor extends AbstractProcessor {
                 return;
             }
             try {
-                ctx.blueprint(type);
+                ctx.blueprint(EhType.from(type, ctx));
             } catch (Exception e) {
                 logError(e, element);
             }
@@ -147,7 +140,7 @@ public class JaggerProcessor extends AbstractProcessor {
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         for (TypeElement type : types) {
             try {
-                ctx.blueprint(type);
+                ctx.blueprint(EhType.from(type, ctx));
             } catch (Exception e) {
                 logError(e, type);
             }
@@ -163,7 +156,8 @@ public class JaggerProcessor extends AbstractProcessor {
                 if (configurator == null) {
                     continue;
                 }
-                configurator.configure(ctx.blueprint(type), new AnnotationMirrorWrapper(annotationMirror, ctx));
+                configurator.configure(
+                        ctx.blueprint(EhType.from(type, ctx)), new AnnotationMirrorWrapper(annotationMirror, ctx));
             }
         }
     }
@@ -180,13 +174,22 @@ public class JaggerProcessor extends AbstractProcessor {
     private List<WriteFileJob> generateCode() {
         // blueprints are sorted so that the providers from breaking up circles remain in stable places. blueprints
         // with auto-templates are generated last, since other blueprints may add prototypes to them while generating.
-        ArrayList<JaggerBlueprint> blueprintsSorted = new ArrayList<>(ctx.blueprints.values());
-        blueprintsSorted.removeIf(b -> !ctx.classesCompiledByUs.contains(b.typeElement));
-        blueprintsSorted.sort(Comparator.comparing((JaggerBlueprint b) -> Templates.hasAutoTemplates(b) ? 1 : 0)
-                .thenComparing(b -> b.typeElement.getQualifiedName().toString()));
+        record SortedBlueprint(JaggerBlueprint blueprint, boolean hasAutoTemplates, String qualifiedName) {}
+        ArrayList<SortedBlueprint> blueprintsSorted = new ArrayList<>();
+        for (JaggerBlueprint blueprint : ctx.blueprints.values()) {
+            if (ctx.classesCompiledByUs.contains(blueprint.typeElement)) {
+                blueprintsSorted.add(new SortedBlueprint(
+                        blueprint,
+                        Templates.hasAutoTemplates(blueprint),
+                        blueprint.typeElement.getQualifiedName().toString()));
+            }
+        }
+        blueprintsSorted.sort(Comparator.comparing((SortedBlueprint b) -> b.hasAutoTemplates ? 1 : 0)
+                .thenComparing(b -> b.qualifiedName));
 
         List<GeneratedClass> toBeWritten = new ArrayList<>();
-        for (JaggerBlueprint blueprint : blueprintsSorted) {
+        for (SortedBlueprint s : blueprintsSorted) {
+            JaggerBlueprint blueprint = s.blueprint;
             if (!generatedClasses.add(blueprint.generatedClassName())) {
                 continue;
             }

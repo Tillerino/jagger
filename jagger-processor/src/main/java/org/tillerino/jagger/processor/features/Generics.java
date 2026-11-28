@@ -4,12 +4,10 @@ import static java.util.Optional.of;
 import static org.tillerino.jagger.processor.util.Code.c;
 import static org.tillerino.jagger.processor.util.Expr.e;
 
-import jakarta.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import javax.lang.model.element.*;
-import javax.lang.model.util.ElementFilter;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
@@ -52,25 +50,10 @@ public class Generics {
                 newParameters,
                 instantiatedMethod.element(),
                 Collections.unmodifiableSet(methodTypeVars),
-                instantiatedMethod.config(),
                 ctx);
     }
 
-    public List<InstantiatedMethod> instantiateMethods(EhType tm, @Nullable LocationKind locationKind) {
-        if (!(tm instanceof DeclaredEhType d)) {
-            return List.of();
-        }
-        // TODO: do this eagerly, since it is probably not too cheap
-        List<InstantiatedMethod> methods = new ArrayList<>();
-        Map<TypeVar, EhType> typeVariableMapping = d.typeBindings();
-        for (ExecutableElement method : ElementFilter.methodsIn(d.element().getEnclosedElements())) {
-            methods.add(instantiateMethod(method, typeVariableMapping, locationKind));
-        }
-        return methods;
-    }
-
-    public List<InstantiatedMethod> instantiateAllMethodsFromTypeHierarchy(
-            EhType tm, @Nullable LocationKind locationKind) {
+    public List<InstantiatedMethod> instantiateAllMethodsFromTypeHierarchy(EhType tm) {
         if (!(tm instanceof DeclaredEhType d)) {
             return List.of();
         }
@@ -78,11 +61,8 @@ public class Generics {
         // also organize by name to prevent guaranteed quadratic override checking
         Map<String, List<InstantiatedMethod>> methodsByName = new LinkedHashMap<>();
         Polymorphism.typeHierarchyBfs(d, supertype -> {
-            Map<TypeVar, EhType> typeBindings = supertype.typeBindings();
             methodLoop:
-            for (ExecutableElement method :
-                    ElementFilter.methodsIn(supertype.element().getEnclosedElements())) {
-                InstantiatedMethod e = instantiateMethod(method, typeBindings, locationKind);
+            for (InstantiatedMethod e : supertype.ownMethods()) {
                 List<InstantiatedMethod> methodsWithSameName =
                         methodsByName.computeIfAbsent(e.name(), __ -> new ArrayList<>());
                 for (InstantiatedMethod potentialOverride : methodsWithSameName) {
@@ -98,8 +78,7 @@ public class Generics {
         return methods;
     }
 
-    public InstantiatedMethod instantiateMethod(
-            ExecutableElement methodElement, Map<TypeVar, EhType> typeBindings, @Nullable LocationKind locationKind) {
+    public InstantiatedMethod instantiateMethod(ExecutableElement methodElement, Map<TypeVar, EhType> typeBindings) {
         List<InstantiatedVariable> parameters = new ArrayList<>();
         for (VariableElement p : methodElement.getParameters()) {
             EhType t = EhType.from(p.asType(), ctx);
@@ -113,7 +92,7 @@ public class Generics {
             parameters.add(instantiatedVariable);
         }
         Set<TypeVar> declaredTypeVars = methodElement.getTypeParameters().stream()
-                .map(tp -> EhType.TypeVar.of(tp, ctx))
+                .map(tp -> EhType.from(tp, ctx))
                 .collect(Collectors.toUnmodifiableSet());
         EhType t = EhType.from(methodElement.getReturnType(), ctx);
         return new InstantiatedMethod(
@@ -122,7 +101,6 @@ public class Generics {
                 parameters,
                 methodElement,
                 declaredTypeVars,
-                AnyConfig.create(methodElement, locationKind, ctx),
                 ctx);
     }
 
@@ -208,7 +186,7 @@ public class Generics {
             return Optional.empty();
         }
 
-        List<InstantiatedMethod> methods = ctx.generics.instantiateMethods(functionalInterface, LocationKind.PROTOTYPE);
+        List<InstantiatedMethod> methods = d.ownMethods();
 
         return methods.size() == 1
                 ? Optional.of(new FunctionalInterface(functionalInterface, methods.get(0)))
@@ -293,7 +271,7 @@ public class Generics {
 
     /** Finds a parameter of type {@code Class<T>} on the method. */
     public Optional<Code> findClassParameter(InstantiatedMethod method, EhType t) {
-        EhType classOfT = new DeclaredEhType(null, ctx.commonTypes.classElement, List.of(t), ctx);
+        EhType classOfT = EhType.from(ctx.commonTypes.classElement, List.of(t), ctx);
         for (InstantiatedVariable parameter : method.parameters()) {
             if (parameter.type().equals(classOfT)) {
                 return of(parameter);

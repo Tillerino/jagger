@@ -21,6 +21,7 @@ import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationValueWrapper;
 import org.tillerino.jagger.processor.util.CollectionUtil;
 import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.EhType.TypeVar;
 import org.tillerino.jagger.processor.util.Exceptions;
 import org.tillerino.jagger.processor.util.InstantiatedMethod;
@@ -182,7 +183,7 @@ public class Templates implements JaggerPlugin {
             JaggerContext ctx = templateWrapper.ctx();
             EhType templateType = templateWrapper.asType();
             List<InstantiatedMethod> templateMethods =
-                    ctx.generics.instantiateMethods(templateType, LocationKind.PROTOTYPE);
+                    templateType instanceof DeclaredEhType dt ? dt.ownMethods() : List.of();
             if (templateMethods.size() != 1) {
                 throw new ContextedRuntimeException("Template is not a functional interface")
                         .addContextValue("template", templateType);

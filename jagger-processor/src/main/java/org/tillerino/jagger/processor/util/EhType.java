@@ -9,10 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import javax.lang.model.element.Element;
-import javax.lang.model.element.ElementKind;
-import javax.lang.model.element.TypeElement;
-import javax.lang.model.element.TypeParameterElement;
+import javax.lang.model.element.*;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.DeclaredType;
 import javax.lang.model.type.PrimitiveType;
@@ -20,12 +17,14 @@ import javax.lang.model.type.TypeKind;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.type.TypeVariable;
 import javax.lang.model.type.WildcardType;
+import javax.lang.model.util.ElementFilter;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
 import lombok.experimental.Accessors;
 import org.apache.commons.lang3.StringUtils;
 import org.tillerino.jagger.processor.JaggerContext;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType.*;
 
 /**
  * Like {@link javax.lang.model.type.TypeMirror}, but is bound to a processing context. Through the context, it
@@ -101,21 +100,35 @@ public sealed interface EhType {
     }
 
     static EhType from(TypeMirror typeMirror, JaggerContext ctx) {
-        return switch (typeMirror.getKind()) {
-            case DECLARED -> new DeclaredEhType((DeclaredType) typeMirror, ctx);
-            case TYPEVAR -> TypeVar.of((TypeVariable) typeMirror, ctx);
-            case ARRAY -> new ArrayEhType((ArrayType) typeMirror, ctx);
-            case WILDCARD -> new WildcardEhType((WildcardType) typeMirror, ctx);
-            case VOID -> new VoidEhType(typeMirror);
-            default ->
-                typeMirror.getKind().isPrimitive()
-                        ? new PrimitiveEhType((PrimitiveType) typeMirror, ctx)
-                        : new ErrorEhType(typeMirror);
-        };
+        EhType t =
+                switch (typeMirror.getKind()) {
+                    case DECLARED -> new DeclaredEhType((DeclaredType) typeMirror, ctx);
+                    case TYPEVAR -> TypeVar.of((TypeVariable) typeMirror, ctx);
+                    case ARRAY -> new ArrayEhType((ArrayType) typeMirror, ctx);
+                    case WILDCARD -> new WildcardEhType((WildcardType) typeMirror, ctx);
+                    case VOID -> new VoidEhType(typeMirror);
+                    default ->
+                        typeMirror.getKind().isPrimitive()
+                                ? new PrimitiveEhType((PrimitiveType) typeMirror, ctx)
+                                : new ErrorEhType(typeMirror);
+                };
+        return ctx.internalize(t);
     }
 
     static DeclaredEhType from(TypeElement element, JaggerContext ctx) {
-        return new DeclaredEhType(null, element, List.of(), ctx);
+        return ctx.internalize(new DeclaredEhType(null, element, List.of(), ctx));
+    }
+
+    static DeclaredEhType from(TypeElement element, List<EhType> typeArguments, JaggerContext ctx) {
+        return ctx.internalize(new DeclaredEhType(null, element, typeArguments, ctx));
+    }
+
+    static TypeVar from(TypeParameterElement tp, JaggerContext ctx) {
+        return ctx.internalize(TypeVar.of(tp, ctx));
+    }
+
+    static TypeVar from(TypeVariable tv, JaggerContext ctx) {
+        return ctx.internalize(TypeVar.of(tv, ctx));
     }
 
     @EqualsAndHashCode
@@ -148,7 +161,15 @@ public sealed interface EhType {
         @Nullable
         private volatile List<DeclaredEhType> superTypesCache;
 
-        public DeclaredEhType(DeclaredType typeMirror, JaggerContext ctx) {
+        @EqualsAndHashCode.Exclude
+        @Nullable
+        private volatile List<InstantiatedMethod> ownMethodsCache;
+
+        @EqualsAndHashCode.Exclude
+        @Nullable
+        private volatile List<? extends Element> enclosedElementsCache;
+
+        private DeclaredEhType(DeclaredType typeMirror, JaggerContext ctx) {
             this.element = (TypeElement) typeMirror.asElement();
             this.typeMirror = typeMirror;
             this.ctx = ctx;
@@ -161,7 +182,7 @@ public sealed interface EhType {
             this.typeBindings = recordTypeBindings(enclosingType, element, typeArguments, ctx);
         }
 
-        public DeclaredEhType(
+        private DeclaredEhType(
                 @Nullable DeclaredEhType enclosingType,
                 TypeElement element,
                 List<EhType> typeArguments,
@@ -231,28 +252,26 @@ public sealed interface EhType {
         public List<DeclaredEhType> superTypes() {
             List<DeclaredEhType> cached = superTypesCache;
             if (cached == null) {
-                cached = ctx.types.directSupertypes(typeMirror()).stream()
-                        .filter(t -> !isJavaLangObject(t))
-                        .map(t -> EhType.from(t, ctx).applyTypeBindings(typeBindings))
-                        .filter(DeclaredEhType.class::isInstance)
-                        .map(DeclaredEhType.class::cast)
-                        .toList();
+                List<DeclaredEhType> list = new ArrayList<>();
+                for (TypeMirror t : ctx.types.directSupertypes(typeMirror())) {
+                    if ((t instanceof DeclaredType dt) && !isJavaLangObject(dt)) {
+                        list.add(new DeclaredEhType(dt, ctx).applyTypeBindings(typeBindings));
+                    }
+                }
+                cached = list;
                 superTypesCache = cached;
             }
             return cached;
         }
 
-        private static boolean isJavaLangObject(TypeMirror typeMirror) {
-            return typeMirror.getKind() == TypeKind.DECLARED
-                    && ((TypeElement) ((DeclaredType) typeMirror).asElement())
-                            .getQualifiedName()
-                            .contentEquals(Object.class.getName());
+        private boolean isJavaLangObject(DeclaredType typeMirror) {
+            return typeMirror.asElement().equals(ctx.commonTypes.object.element);
         }
 
         @Override
-        public EhType applyTypeBindings(Map<TypeVar, EhType> typeBindings) {
+        public DeclaredEhType applyTypeBindings(Map<TypeVar, EhType> typeBindings) {
             DeclaredEhType replacedEnclosing =
-                    enclosingType == null ? null : (DeclaredEhType) enclosingType.applyTypeBindings(typeBindings);
+                    enclosingType == null ? null : enclosingType.applyTypeBindings(typeBindings);
             List<EhType> replacements = null;
             for (int i = 0; i < typeArguments.size(); i++) {
                 EhType typeArgument = typeArguments.get(i);
@@ -274,6 +293,27 @@ public sealed interface EhType {
         public PrimitiveEhType unboxed() {
             return new PrimitiveEhType(ctx.types.unboxedType(typeMirror()), ctx);
         }
+
+        public List<? extends Element> enclosedElements() {
+            List<? extends Element> cached = enclosedElementsCache;
+            if (cached == null) {
+                cached = element.getEnclosedElements();
+                enclosedElementsCache = cached;
+            }
+            return cached;
+        }
+
+        public List<InstantiatedMethod> ownMethods() {
+            List<InstantiatedMethod> cached = ownMethodsCache;
+            if (cached == null) {
+                cached = new ArrayList<>();
+                for (ExecutableElement method : ElementFilter.methodsIn(enclosedElements())) {
+                    cached.add(ctx.generics.instantiateMethod(method, typeBindings));
+                }
+                ownMethodsCache = cached;
+            }
+            return cached;
+        }
     }
 
     /** Required since {@link TypeVariable} and its corresponding element do not implement hashCode and equals? */
@@ -294,18 +334,18 @@ public sealed interface EhType {
         @Getter
         private final String name;
 
-        TypeVar(TypeVariable typeMirror, JaggerContext ctx) {
+        private TypeVar(TypeVariable typeMirror, JaggerContext ctx) {
             this.typeMirror = typeMirror;
             this.owner = typeMirror.asElement().getEnclosingElement();
             this.name = typeMirror.asElement().getSimpleName().toString();
             this.ctx = ctx;
         }
 
-        public static TypeVar of(TypeVariable typeMirror, JaggerContext ctx) {
+        private static TypeVar of(TypeVariable typeMirror, JaggerContext ctx) {
             return new TypeVar(typeMirror, ctx);
         }
 
-        public static TypeVar of(TypeParameterElement t, JaggerContext ctx) {
+        private static TypeVar of(TypeParameterElement t, JaggerContext ctx) {
             return new TypeVar((TypeVariable) t.asType(), ctx);
         }
 
@@ -396,12 +436,12 @@ public sealed interface EhType {
         @Getter
         private final EhType componentType;
 
-        ArrayEhType(ArrayType typeMirror, JaggerContext ctx) {
+        private ArrayEhType(ArrayType typeMirror, JaggerContext ctx) {
             this(EhType.from(typeMirror.getComponentType(), ctx), ctx);
             this.typeMirror = typeMirror;
         }
 
-        ArrayEhType(EhType componentType, JaggerContext ctx) {
+        private ArrayEhType(EhType componentType, JaggerContext ctx) {
             this.componentType = componentType;
             this.ctx = ctx;
         }
@@ -472,7 +512,7 @@ public sealed interface EhType {
         @Nullable
         private final EhType superBound;
 
-        WildcardEhType(WildcardType typeMirror, JaggerContext ctx) {
+        private WildcardEhType(WildcardType typeMirror, JaggerContext ctx) {
             this(
                     typeMirror.getExtendsBound() == null ? null : EhType.from(typeMirror.getExtendsBound(), ctx),
                     typeMirror.getSuperBound() == null ? null : EhType.from(typeMirror.getSuperBound(), ctx),
@@ -480,7 +520,7 @@ public sealed interface EhType {
             this.typeMirror = typeMirror;
         }
 
-        WildcardEhType(@Nullable EhType extendsBound, @Nullable EhType superBound, JaggerContext ctx) {
+        private WildcardEhType(@Nullable EhType extendsBound, @Nullable EhType superBound, JaggerContext ctx) {
             this.extendsBound = extendsBound;
             this.superBound = superBound;
             this.ctx = ctx;

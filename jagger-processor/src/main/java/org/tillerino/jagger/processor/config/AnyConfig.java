@@ -104,9 +104,8 @@ public final class AnyConfig {
         }
 
         for (DeclaredEhType d : dtoType.superTypes()) {
-            TypeElement superTypeElement = d.element();
             Optional<ExecutableElement> superMethod =
-                    getFirstWithName(ElementFilter.methodsIn(superTypeElement.getEnclosedElements()), accessorName);
+                    getFirstWithName(ElementFilter.methodsIn(d.enclosedElements()), accessorName);
             ElementAccessor parentAccessor =
                     new ElementAccessor(property.type(), superMethod.orElse(null), property.kind());
             AnyConfig superConfig =
@@ -129,8 +128,7 @@ public final class AnyConfig {
             return config;
         }
 
-        AnyConfig fieldConfig = getFirstWithName(
-                        ElementFilter.fieldsIn(d.element().getEnclosedElements()), canonicalPropertyName)
+        AnyConfig fieldConfig = getFirstWithName(ElementFilter.fieldsIn(d.enclosedElements()), canonicalPropertyName)
                 .map(f -> create(f, LocationKind.PROPERTY, ctx))
                 .orElse(null);
         if (fieldConfig != null) {
@@ -138,7 +136,7 @@ public final class AnyConfig {
         }
 
         AnyConfig recordComponentConfig = getFirstWithName(
-                        ElementFilter.recordComponentsIn(d.element().getEnclosedElements()), canonicalPropertyName)
+                        ElementFilter.recordComponentsIn(d.enclosedElements()), canonicalPropertyName)
                 .map(f -> create(f, LocationKind.PROPERTY, ctx))
                 .orElse(null);
         if (recordComponentConfig != null) {
@@ -211,7 +209,7 @@ public final class AnyConfig {
                 LinkedHashSet<UsesHolder> visited = new LinkedHashSet<>();
                 visited.add(this);
                 resolveProperty(USES).value().forEach(use -> {
-                    JaggerBlueprint blueprint = ctx.blueprint(use);
+                    JaggerBlueprint blueprint = ctx.blueprint(EhType.from(use, ctx));
                     acc.add(blueprint);
                     blueprint.config.uses.putUses(acc, visited);
                 });
@@ -225,7 +223,7 @@ public final class AnyConfig {
                 return;
             }
             resolveProperty(USES).value().forEach(use -> {
-                JaggerBlueprint blueprint = ctx.blueprint(use);
+                JaggerBlueprint blueprint = ctx.blueprint(EhType.from(use, ctx));
                 acc.add(blueprint);
                 blueprint.config.uses.putUses(acc, visited);
             });

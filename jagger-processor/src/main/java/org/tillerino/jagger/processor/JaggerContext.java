@@ -24,6 +24,7 @@ import org.tillerino.jagger.processor.features.Properties;
 import org.tillerino.jagger.processor.util.*;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.EhType.ArrayEhType;
+import org.tillerino.jagger.processor.util.EhType.DeclaredEhType;
 import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 
 public class JaggerContext {
@@ -46,11 +47,13 @@ public class JaggerContext {
     public CodeGeneration codeGeneration;
     public ConfigProperties configProperties;
 
-    public final Map<String, JaggerBlueprint> blueprints = new LinkedHashMap<>();
+    public final Map<EhType, JaggerBlueprint> blueprints = new LinkedHashMap<>();
     public final Map<String, PrototypeDetector> prototypeDetectors = new LinkedHashMap<>();
     public final Map<String, BlueprintConfigurator> blueprintConfigurators = new LinkedHashMap<>();
 
     public final Set<TypeElement> classesCompiledByUs = new LinkedHashSet<>();
+
+    public final Map<EhType, EhType> typeCache = new LinkedHashMap<>();
 
     public JaggerContext(ProcessingEnvironment processingEnv) {
         elements = processingEnv.getElementUtils();
@@ -94,13 +97,11 @@ public class JaggerContext {
         }
     }
 
-    public JaggerBlueprint blueprint(TypeElement element) {
+    public JaggerBlueprint blueprint(EhType element) {
         // cannot use computeIfAbsent because this can recurse
-        JaggerBlueprint blueprint = blueprints.get(element.getQualifiedName().toString());
+        JaggerBlueprint blueprint = blueprints.get(element);
         if (blueprint == null) {
-            blueprints.put(
-                    element.getQualifiedName().toString(),
-                    blueprint = JaggerBlueprint.of(EhType.from(element.asType(), this), this));
+            blueprints.put(element, blueprint = JaggerBlueprint.of(element, this));
         }
         return blueprint;
     }
@@ -124,6 +125,11 @@ public class JaggerContext {
         return Optional.empty();
     }
 
+    public <T extends EhType> T internalize(T t) {
+        EhType prev = typeCache.putIfAbsent(t, t);
+        return (T) (prev != null ? prev : t);
+    }
+
     public class CommonTypes {
         public final EhType string = eh(String.class);
 
@@ -135,7 +141,7 @@ public class JaggerContext {
         public final EhType boxedFloat = eh(Float.class);
         public final EhType boxedDouble = eh(Double.class);
         public final EhType boxedChar = eh(Character.class);
-        public final EhType object = eh(Object.class);
+        public final DeclaredEhType object = (DeclaredEhType) eh(Object.class);
 
         public final EhType primitiveBoolean = primitive(TypeKind.BOOLEAN);
         public final EhType primitiveInt = primitive(TypeKind.INT);
@@ -171,10 +177,6 @@ public class JaggerContext {
 
         public boolean isBoxed(EhType type) {
             return boxedTypes.contains(type);
-        }
-
-        public boolean isString(EhType type) {
-            return type.equals(string);
         }
 
         public boolean isArrayOf(EhType type, TypeKind componentKind) {

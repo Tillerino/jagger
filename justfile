@@ -153,13 +153,11 @@ blow-up-test-files:
   set -euo pipefail
   cd jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests
   for i in {2..50}; do
-    cp -r base base$i; find base$i -type f -exec sed -i "s/.base/.base$i/g" {} \;
+    cp -r base basex$i; find basex$i -type f -exec sed -i "s/.base/.basex$i/g" {} \;
   done
 
 clean-up-test-files:
   #!/usr/bin/env bash
   set -euo pipefail
   cd jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests
-  for i in {2..50}; do
-    rm -r base$i
-  done
+  rm -r basex*

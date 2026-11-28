@@ -32,7 +32,7 @@ public class Converters {
         this.ctx = ctx;
     }
 
-    public Optional<Converter> findInputConverter(
+    public Converter findInputConverter(
             JaggerPrototype caller,
             EhType targetType,
             AnyConfig config,
@@ -50,18 +50,18 @@ public class Converters {
                     targetType, method.returnType(), typeBindings, method.freeTypeVars(), true)) {
                 PrototypeInScope boundMethod = prototypeInScope.applyTypeBindings(typeBindings);
                 JaggerPrototype prototype = boundMethod.prototype();
-                return Optional.of(new Converter(
+                return new Converter(
                         toConvert -> boundMethod.call(caller, List.of(toConvert), generatedClass, avn),
                         prototype.method().unaryOperatorReference(),
                         prototype.returnType(),
                         prototype.parameters().get(0).type(),
-                        converter.nullable));
+                        converter.nullable);
             }
         }
-        return Optional.empty();
+        return null;
     }
 
-    public Optional<Converter> findOutputConverter(
+    public Converter findOutputConverter(
             EhType toConvertType,
             JaggerPrototype caller,
             AnyConfig config,
@@ -78,15 +78,15 @@ public class Converters {
             if (ctx.generics.typeBindingsSatisfyingEquality(
                     toConvertType, method.parameters().get(0).type(), typeBindings, method.freeTypeVars(), true)) {
                 PrototypeInScope boundMethod = prototypeInScope.applyTypeBindings(typeBindings);
-                return Optional.of(new Converter(
+                return new Converter(
                         toConvert -> boundMethod.call(caller, List.of(toConvert), generatedClass, avn),
                         boundMethod.prototype().method().unaryOperatorReference(),
                         boundMethod.prototype().parameters().get(0).type(),
                         boundMethod.prototype().returnType(),
-                        converter.nullable));
+                        converter.nullable);
             }
         }
-        return Optional.empty();
+        return null;
     }
 
     public Optional<Expr> instantiateStringConverter(
@@ -94,11 +94,11 @@ public class Converters {
             InstantiatedMethod targetMethod,
             ConverterPrototypeKind kind,
             GeneratedClass generatedClass) {
-        if (!ctx.commonTypes.isString(kind.externalType)) {
+        if (!kind.externalType.equals(ctx.commonTypes.string)) {
             return Optional.empty();
         }
         String parameterName = targetMethod.parameters().get(0).name();
-        if (ctx.commonTypes.isString(kind.internalType)) {
+        if (kind.internalType.equals(ctx.commonTypes.string)) {
             return Optional.of(e(targetType, "$L -> $L", parameterName, parameterName));
         }
         return kind.direction == Direction.INPUT

@@ -8,11 +8,13 @@ import com.squareup.javapoet.FieldSpec;
 import com.squareup.javapoet.FieldSpec.Builder;
 import com.squareup.javapoet.ParameterizedTypeName;
 import com.squareup.javapoet.TypeName;
+import jakarta.annotation.Nullable;
 import java.util.*;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.VariableElement;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.EnumHelper;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
@@ -47,9 +49,10 @@ public class Enums {
     }
 
     public EnumValuesField createEnumField(DeclaredEhType enumType, int nextIndex) {
-        Optional<Converter> valueFunction = ctx.creators
-                .findJsonValueMethod(enumType)
-                .filter(method -> ctx.commonTypes.isString(method.externalType()));
+        Converter valueFunction = ctx.creators.findJsonValueMethod(enumType);
+        if (valueFunction != null && !valueFunction.externalType().equals(ctx.commonTypes.string)) {
+            throw new ContextedRuntimeException("Enum not convertable to String");
+        }
 
         Map<String, String> explicitMappings = getEnumConstantJsonPropertyNames(enumType);
         Map<String, List<String>> aliases = ctx.aliases.getEnumConstantJsonAliases(enumType);
@@ -66,8 +69,7 @@ public class Enums {
 
     Map<String, String> getEnumConstantJsonPropertyNames(DeclaredEhType enumType) {
         Map<String, String> mappings = new LinkedHashMap<>();
-        for (VariableElement constant :
-                ElementFilter.fieldsIn(enumType.element().getEnclosedElements())) {
+        for (VariableElement constant : ElementFilter.fieldsIn(enumType.enclosedElements())) {
             if (constant.getKind() == ElementKind.ENUM_CONSTANT) {
                 ctx.annotations
                         .findAnnotation(constant, JacksonAnnotationsPlugin.CFJA + ".JsonProperty")
@@ -84,7 +86,7 @@ public class Enums {
     public record EnumValuesField(
             String name,
             EhType type,
-            Optional<Converter> outputConverter,
+            @Nullable Converter outputConverter,
             String serializedFormField,
             Map<String, String> explicitMappings,
             Map<String, List<String>> aliases) {
@@ -92,8 +94,8 @@ public class Enums {
             // We only need the explicit mappings for serialization if we are using the default "name" method.
             // A custom value method will always override explicit mappings and will be called by the converter
             // mechanism.
-            Map<String, String> mappings = outputConverter.isEmpty() ? explicitMappings : Map.of();
-            Expr valueLambda = outputConverter.map(Converter::lambda).orElseGet(() -> e(null, "$T::$L", type, "name"));
+            Map<String, String> mappings = outputConverter == null ? explicitMappings : Map.of();
+            Expr valueLambda = outputConverter != null ? outputConverter.lambda() : e(null, "$T::$L", type, "name");
 
             Code values = valuePairs(mappings, type);
 

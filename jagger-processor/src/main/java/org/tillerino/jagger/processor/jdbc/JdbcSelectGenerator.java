@@ -221,18 +221,15 @@ public class JdbcSelectGenerator extends AbstractJdbcGenerator<JdbcSelectGenerat
             return null;
         }
 
-        Optional<Creator.Properties> creatorOpt = ctx.creators.findPropertiesStyle(type);
-        if (creatorOpt.isPresent()) {
-            return creatorOpt.get().method();
+        Creator.Properties creator = ctx.creators.findPropertiesStyle(type);
+        if (creator != null) {
+            return creator.method();
         }
 
         if (dt.element().getKind() == ElementKind.RECORD) {
             Map<TypeVar, EhType> typeBindings = dt.typeBindings();
             return ctx.generics.instantiateMethod(
-                    ElementFilter.constructorsIn(dt.element().getEnclosedElements())
-                            .get(0),
-                    typeBindings,
-                    LocationKind.CREATOR);
+                    ElementFilter.constructorsIn(dt.enclosedElements()).get(0), typeBindings);
         }
 
         return null;

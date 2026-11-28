@@ -36,6 +36,7 @@ import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.*;
 import org.tillerino.jagger.processor.features.Converters.Converter;
 import org.tillerino.jagger.processor.features.Creators.Creator;
+import org.tillerino.jagger.processor.features.Creators.Creator.Properties;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
 import org.tillerino.jagger.processor.features.References.Setup;
 import org.tillerino.jagger.processor.features.Verification.ProtoAndProps;
@@ -93,29 +94,30 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         if (delegate.isPresent()) {
             return new Delegated(delegate.get());
         }
-        Optional<Converter> converter = ctx.converters
-                .findInputConverter(prototype, type, config, generatedClass, avoidVariableNames())
-                .or(() -> ctx.creators.findConverterStyle(type, prototype, generatedClass, avoidVariableNames()));
-        if (converter.isPresent()) {
+        Converter converter =
+                ctx.converters.findInputConverter(prototype, type, config, generatedClass, avoidVariableNames());
+        if (converter == null) {
+            converter = ctx.creators.findConverterStyle(type, prototype, generatedClass, avoidVariableNames());
+        }
+        if (converter != null) {
             if (ctx.references.isConfigured(type)) {
                 throw References.converterConflict(type);
             }
-            Converter c = converter.get();
-            return new Converted(c);
+            return new Converted(converter);
         }
         detectSelfReferencingType();
         if (type instanceof PrimitiveEhType pt) {
             return new Primitive(pt);
         }
-        Optional<Creator.Properties> jsonCreatorProperties = ctx.creators.findPropertiesStyle(this.type);
-        if (jsonCreatorProperties.isPresent()) {
-            return new ObjectValue((DeclaredEhType) type, jsonCreatorProperties.get());
+        Properties jsonCreatorProperties = ctx.creators.findPropertiesStyle(this.type);
+        if (jsonCreatorProperties != null) {
+            return new ObjectValue((DeclaredEhType) type, jsonCreatorProperties);
         }
         if (ctx.commonTypes.isBoxed(type)) {
             return new Boxed(((DeclaredEhType) type).unboxed());
         }
-        if (ctx.commonTypes.isString(type) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
-            return new Text(ctx.commonTypes.isString(type) ? StringKind.STRING : StringKind.CHAR_ARRAY);
+        if (type.equals(ctx.commonTypes.string) || ctx.commonTypes.isArrayOf(type, TypeKind.CHAR)) {
+            return new Text(type.equals(ctx.commonTypes.string) ? StringKind.STRING : StringKind.CHAR_ARRAY);
         }
         if (type.isEnum()) {
             return new EnumValue((DeclaredEhType) type);
@@ -493,10 +495,14 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                 return e(keyType, "$T.toCharacter($C)", CharacterHelper.class, keyString);
             }
             return e(keyType, "$T.valueOf($C)", keyType, keyString);
-        } else if (keyReadType instanceof Converted converted && ctx.commonTypes.isString(converted.c.externalType())) {
-            return converted.c.converter().apply(keyString);
-        } else if (keyReadType instanceof EnumValue enumValue) {
-            return Enums.deserializationCode(generatedClass, enumValue.enumType, keyString);
+        } else {
+            if (keyReadType instanceof Converted converted) {
+                if (converted.c.externalType().equals(ctx.commonTypes.string)) {
+                    return converted.c.converter().apply(keyString);
+                }
+            } else if (keyReadType instanceof EnumValue enumValue) {
+                return Enums.deserializationCode(generatedClass, enumValue.enumType, keyString);
+            }
         }
 
         throw new ContextedRuntimeException("Map keys must be deserialized from strings")
@@ -611,11 +617,12 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
             addStatement(nested.lhs.assign(
                     delegatee.call(nested.prototype, List.of(), nested.generatedClass, avoidVariableNames())));
         } else {
-            ctx.creators
-                    .findPropertiesStyle(nested.type)
-                    .ifPresentOrElse(
-                            c -> nested.readCreator(c.method()),
-                            () -> nested.readObjectFields(((DeclaredEhType) nested.type).element()));
+            Properties properties = ctx.creators.findPropertiesStyle(nested.type);
+            if (properties != null) {
+                nested.readCreator(properties.method());
+            } else {
+                nested.readObjectFields(((DeclaredEhType) nested.type).element());
+            }
         }
     }
 
@@ -626,8 +633,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
                     .instantiateMethod(
                             ElementFilter.constructorsIn(element.getEnclosedElements())
                                     .get(0),
-                            typeBindings,
-                            LocationKind.CREATOR)
+                            typeBindings)
                     .withReturnType(type);
             readCreator(instantiatedConstructor);
         } else {
@@ -639,7 +645,8 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
         ProtoAndProps verificationForDto = generatedClass.verificationForBlueprint.addReader(prototype, type);
 
         List<NestedProperty> nested = new ArrayList<>();
-        AnyConfig creatorConfig = method.config().merge(config);
+        AnyConfig creatorConfig =
+                AnyConfig.create(method.element(), LocationKind.CREATOR, ctx).merge(config);
 
         for (InstantiatedVariable parameter : method.parameters()) {
             AnyConfig propertyConfig = parameter.config().merge(creatorConfig);

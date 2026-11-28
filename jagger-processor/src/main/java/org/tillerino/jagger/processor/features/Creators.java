@@ -6,10 +6,10 @@ import javax.lang.model.element.TypeElement;
 import javax.lang.model.type.TypeKind;
 import javax.lang.model.util.ElementFilter;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
+import org.tillerino.jagger.annotations.Nullable;
 import org.tillerino.jagger.processor.GeneratedClass;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.JaggerPrototype;
-import org.tillerino.jagger.processor.config.ConfigProperty.LocationKind;
 import org.tillerino.jagger.processor.features.Converters.Converter;
 import org.tillerino.jagger.processor.features.Converters.ConverterPrototypeKind;
 import org.tillerino.jagger.processor.features.Converters.Direction;
@@ -30,47 +30,37 @@ public class Creators {
         this.ctx = ctx;
     }
 
-    private Optional<Creator> findJsonCreatorMethod(EhType tm) {
+    private @Nullable Creator findJsonCreatorMethod(EhType tm) {
         if (!(tm instanceof DeclaredEhType dt)) {
-            return Optional.empty();
+            return null;
         }
         Map<TypeVar, EhType> typeBindings = dt.typeBindings();
-        for (ExecutableElement constructor :
-                ElementFilter.constructorsIn(dt.element().getEnclosedElements())) {
+        for (ExecutableElement constructor : ElementFilter.constructorsIn(dt.enclosedElements())) {
             Optional<JsonCreatorMode> annotation = jsonCreatorType(constructor);
             if (annotation.isEmpty()) {
                 continue;
             }
-            return Optional.of(Creator.of(
+            return Creator.of(
                     annotation.get(),
-                    ctx.generics
-                            .instantiateMethod(constructor, typeBindings, LocationKind.CREATOR)
-                            .withReturnType(tm)));
+                    ctx.generics.instantiateMethod(constructor, typeBindings).withReturnType(tm));
         }
-        for (ExecutableElement method : ElementFilter.methodsIn(dt.element().getEnclosedElements())) {
-            Optional<JsonCreatorMode> annotation = jsonCreatorType(method);
+        for (InstantiatedMethod method : dt.ownMethods()) {
+            Optional<JsonCreatorMode> annotation = jsonCreatorType(method.element());
             if (annotation.isEmpty()
-                    || method.getReturnType().getKind() == TypeKind.VOID
-                    || !method.getModifiers().contains(javax.lang.model.element.Modifier.STATIC)) {
+                    || method.returnType().kind() == TypeKind.VOID
+                    || !method.element().getModifiers().contains(javax.lang.model.element.Modifier.STATIC)) {
                 continue;
             }
             // Cannot instantiate with type bindings from class.
             // Need to infer from return type.
-            InstantiatedMethod methodWithTypeTypeVars =
-                    ctx.generics.instantiateMethod(method, typeBindings, LocationKind.CREATOR);
             Map<TypeVar, EhType> methodTypeVars = new LinkedHashMap<>();
             if (!ctx.generics.typeBindingsSatisfyingEquality(
-                    tm,
-                    methodWithTypeTypeVars.returnType(),
-                    methodTypeVars,
-                    methodWithTypeTypeVars.freeTypeVars(),
-                    true)) {
+                    tm, method.returnType(), methodTypeVars, method.freeTypeVars(), true)) {
                 continue;
             }
-            return Optional.of(Creator.of(
-                    annotation.get(), ctx.generics.applyTypeBindings(methodWithTypeTypeVars, methodTypeVars)));
+            return Creator.of(annotation.get(), ctx.generics.applyTypeBindings(method, methodTypeVars));
         }
-        return Optional.empty();
+        return null;
     }
 
     private Optional<JsonCreatorMode> jsonCreatorType(ExecutableElement element) {
@@ -82,39 +72,42 @@ public class Creators {
                 .filter(mode -> mode != JsonCreatorMode.DISABLED);
     }
 
-    public Optional<Converter> findConverterStyle(
+    public @Nullable Converter findConverterStyle(
             EhType targetType, JaggerPrototype caller, GeneratedClass generatedClass, Set<String> avn) {
-        return findJsonCreatorMethod(targetType)
-                .filter(Creator.Converter.class::isInstance)
-                .map(creator -> {
-                    InstantiatedMethod method = ((Creator.Converter) creator).method();
-                    InstantiatedVariable firstParameter = method.parameters().get(0);
-                    return new Converter(
-                            toConvert ->
-                                    method.callStaticFindingArguments(caller, List.of(toConvert), generatedClass, avn),
-                            method.unaryOperatorReference(),
-                            method.returnType(),
-                            firstParameter.type(),
-                            firstParameter.isNullable());
-                });
-    }
-
-    public Optional<Creator.Properties> findPropertiesStyle(EhType type) {
-        return findJsonCreatorMethod(type)
-                .filter(Creator.Properties.class::isInstance)
-                .map(Creator.Properties.class::cast);
-    }
-
-    public Optional<Converter> findJsonValueMethod(EhType dtoType) {
-        if (!(dtoType instanceof DeclaredEhType dt) || !dt.typeArguments().isEmpty()) {
-            return doFindJsonValueMethod(dtoType);
+        Creator jsonCreatorMethod = findJsonCreatorMethod(targetType);
+        if (jsonCreatorMethod instanceof Creator.Converter converter) {
+            InstantiatedMethod method = converter.method();
+            InstantiatedVariable firstParameter = method.parameters().get(0);
+            return new Converter(
+                    toConvert -> method.callStaticFindingArguments(caller, List.of(toConvert), generatedClass, avn),
+                    method.unaryOperatorReference(),
+                    method.returnType(),
+                    firstParameter.type(),
+                    firstParameter.isNullable());
         }
-        return jsonValueMethodCache.computeIfAbsent(dt.element(), dtoType1 -> doFindJsonValueMethod(dtoType));
+        return null;
+    }
+
+    public @Nullable Creator.Properties findPropertiesStyle(EhType type) {
+        Creator jsonCreatorMethod = findJsonCreatorMethod(type);
+        if (jsonCreatorMethod instanceof Creator.Properties p) {
+            return p;
+        }
+        return null;
+    }
+
+    public @Nullable Converter findJsonValueMethod(EhType dtoType) {
+        if (!(dtoType instanceof DeclaredEhType dt) || !dt.typeArguments().isEmpty()) {
+            return doFindJsonValueMethod(dtoType).orElse(null);
+        }
+        return jsonValueMethodCache
+                .computeIfAbsent(dt.element(), dtoType1 -> doFindJsonValueMethod(dtoType))
+                .orElse(null);
     }
 
     private Optional<Converter> doFindJsonValueMethod(EhType dtoType) {
         return Polymorphism.typeHierarchyBfs(dtoType, type -> {
-            for (InstantiatedMethod method : ctx.generics.instantiateMethods(type, LocationKind.BLUEPRINT)) {
+            for (InstantiatedMethod method : type.ownMethods()) {
                 if (method.findAnnotation("com.fasterxml.jackson.annotation.JsonValue")
                                 .isPresent()
                         && method.parameters().isEmpty()
@@ -129,10 +122,10 @@ public class Creators {
 
     public Optional<Expr> findConverterLambda(
             ConverterPrototypeKind kind, JaggerPrototype caller, GeneratedClass generatedClass, Set<String> avn) {
-        return (kind.direction() == Direction.INPUT
-                        ? findConverterStyle(kind.internalType(), caller, generatedClass, avn)
-                        : findJsonValueMethod(kind.internalType()))
-                .map(Converter::lambda);
+        Converter converter = kind.direction() == Direction.INPUT
+                ? findConverterStyle(kind.internalType(), caller, generatedClass, avn)
+                : findJsonValueMethod(kind.internalType());
+        return converter != null ? Optional.of(converter.lambda()) : Optional.empty();
     }
 
     public sealed interface Creator {

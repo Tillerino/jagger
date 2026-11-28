@@ -28,7 +28,7 @@ public class Fastjson2ReaderGenerator extends AbstractReaderGenerator<Fastjson2R
     @Override
     protected void readNullable(Branch branch, boolean nullable) {
         if (type instanceof ArrayEhType at) {
-            if (ctx.commonTypes.isString(at.componentType())) {
+            if (at.componentType().equals(ctx.commonTypes.string)) {
                 addStatement(lhs.assign("$C.readStringArray()", parserVariable));
                 return;
             }

@@ -150,7 +150,7 @@ public class DeepClonePlugin implements JaggerPlugin {
             return source.kind().isPrimitive()
                     || ctx.commonTypes.isBoxed(source)
                     || source.isEnum()
-                    || ctx.commonTypes.isString(source);
+                    || source.equals(ctx.commonTypes.string);
         }
     }
 }

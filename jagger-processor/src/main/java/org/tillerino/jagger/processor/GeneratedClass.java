@@ -50,7 +50,7 @@ public class GeneratedClass {
      */
     public Expr getOrCreateDelegateeField(JaggerBlueprint caller, JaggerBlueprint callee, boolean implAsType) {
         if (caller == callee) {
-            return new TypedVariable(new DeclaredEhType(null, caller.typeElement, List.of(), ctx), "this");
+            return new TypedVariable(EhType.from(caller.typeElement, ctx), "this");
         }
         String fieldName =
                 StringUtils.uncapitalize(callee.className.className()) + "$" + delegateeFields.size() + "$delegate";
