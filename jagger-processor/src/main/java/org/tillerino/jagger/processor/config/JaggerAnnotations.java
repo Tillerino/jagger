@@ -1,9 +1,13 @@
 package org.tillerino.jagger.processor.config;
 
 import java.util.stream.Collectors;
-import org.tillerino.jagger.annotations.JsonConfig;
+import org.tillerino.jagger.annotations.JsonConfig.DelegateeMode;
+import org.tillerino.jagger.annotations.JsonConfig.ImplementationMode;
+import org.tillerino.jagger.annotations.JsonConfig.UnknownPropertiesMode;
+import org.tillerino.jagger.annotations.JsonConfig.VerificationMode;
 import org.tillerino.jagger.processor.JaggerContext;
 import org.tillerino.jagger.processor.config.ConfigProperty.AnnotationConfigPropertyRetriever;
+import org.tillerino.jagger.processor.config.ConfigProperty.AnnotationConfigPropertyRetriever.AnnotationPropertyRetriever;
 import org.tillerino.jagger.processor.features.*;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationValueWrapper;
 
@@ -21,13 +25,13 @@ public class JaggerAnnotations {
                                         className.asType().typeMirror().toString()))
                                 .collect(Collectors.toUnmodifiableSet())));
 
-        ctx.configProperties.addConfig(
+        ctx.configProperties.addConfigAnnotation(
                 UnknownProperties.UNKNOWN_PROPERTIES,
-                jsonConfigPropertyRetriever("unknownProperties", JsonConfig.UnknownPropertiesMode.class));
+                JSON_CONFIG,
+                enumRetriever("unknownProperties", UnknownPropertiesMode.class));
 
-        ctx.configProperties.addConfig(
-                CodeGeneration.IMPLEMENT,
-                jsonConfigPropertyRetriever("implement", JsonConfig.ImplementationMode.class));
+        ctx.configProperties.addConfigAnnotation(
+                CodeGeneration.IMPLEMENT, JSON_CONFIG, enumRetriever("implement", ImplementationMode.class));
 
         ctx.configProperties.addConfigAnnotation(
                 CodeGeneration.ON_GENERATED_CLASS,
@@ -59,12 +63,11 @@ public class JaggerAnnotations {
                 JSON_CONFIG,
                 ann -> ann.method("addGeneratedAnnotationToMethods", false).map(AnnotationValueWrapper::asBoolean));
 
-        ctx.configProperties.addConfig(
-                Delegation.DELEGATE_TO, jsonConfigPropertyRetriever("delegateTo", JsonConfig.DelegateeMode.class));
+        ctx.configProperties.addConfigAnnotation(
+                Delegation.DELEGATE_TO, JSON_CONFIG, enumRetriever("delegateTo", DelegateeMode.class));
 
-        ctx.configProperties.addConfig(
-                Verification.VERIFY_SYMMETRY,
-                jsonConfigPropertyRetriever("verifySymmetry", JsonConfig.VerificationMode.class));
+        ctx.configProperties.addConfigAnnotation(
+                Verification.VERIFY_SYMMETRY, JSON_CONFIG, enumRetriever("verifySymmetry", VerificationMode.class));
 
         ctx.configProperties.addConfig(
                 ctx.codeGeneration.provider,
@@ -72,11 +75,7 @@ public class JaggerAnnotations {
                         JSON_CONFIG, ann -> ann.method("provider", false).map(AnnotationValueWrapper::asType)));
     }
 
-    public static <T extends Enum<T>> AnnotationConfigPropertyRetriever<T> jsonConfigPropertyRetriever(
-            String method, Class<T> enumClass) {
-        return new AnnotationConfigPropertyRetriever<>(
-                JSON_CONFIG,
-                ann -> ann.method(method, false)
-                        .map(annotationValueWrapper -> annotationValueWrapper.asEnum(enumClass)));
+    private static <T extends Enum<T>> AnnotationPropertyRetriever<T> enumRetriever(String method, Class<T> enumClass) {
+        return ann -> ann.method(method, false).map(annotationValueWrapper -> annotationValueWrapper.asEnum(enumClass));
     }
 }

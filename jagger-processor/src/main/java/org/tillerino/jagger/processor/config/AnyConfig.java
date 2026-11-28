@@ -24,17 +24,17 @@ public final class AnyConfig {
     public static ConfigProperty<Set<TypeElement>> USES = ConfigProperty.createConfigProperty(
             "USES", List.of(LocationKind.values()), Set.of(), MergeFunction.mergeSets(), PropagationKind.all());
 
-    static final Comparator<InstantiatedProperty> COMPARATOR = Comparator.<InstantiatedProperty>comparingInt(
+    static final Comparator<InstantiatedProperty<?>> COMPARATOR = Comparator.<InstantiatedProperty<?>>comparingInt(
                     prop -> prop.property().index)
             .thenComparing(InstantiatedProperty::locationKind);
 
-    private final List<InstantiatedProperty> properties;
+    private final List<InstantiatedProperty<?>> properties;
 
     private final JaggerContext ctx;
 
     private final UsesHolder uses = new UsesHolder();
 
-    public AnyConfig(List<InstantiatedProperty> properties, JaggerContext ctx) {
+    public AnyConfig(List<InstantiatedProperty<?>> properties, JaggerContext ctx) {
         this.ctx = ctx;
         // validate that the properties are sorted
         for (int i = 1; i < properties.size(); i++) {
@@ -52,7 +52,7 @@ public final class AnyConfig {
         }
 
         // TODO resolve config
-        List<InstantiatedProperty> list = ctx.configProperties.instantiate(element, elementType);
+        List<InstantiatedProperty<?>> list = ctx.configProperties.instantiate(element, elementType);
 
         if (element instanceof TypeElement) {
             AnyConfig superConfig = null;
@@ -165,7 +165,7 @@ public final class AnyConfig {
     }
 
     public AnyConfig merge(AnyConfig weaker) {
-        List<InstantiatedProperty> mergedProperties = new ArrayList<>();
+        List<InstantiatedProperty<?>> mergedProperties = new ArrayList<>();
 
         for (int i = 0, j = 0; i < properties.size() || j < weaker.properties.size(); ) {
             if (i == properties.size()) {

@@ -1,5 +1,6 @@
 package org.tillerino.jagger.processor.util;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -15,6 +16,20 @@ public class Annotations {
 
     public Annotations(JaggerContext ctx) {
         this.ctx = ctx;
+    }
+
+    public Map<String, AnnotationMirrorWrapper> allAnnotations(Element element) {
+        Map<String, AnnotationMirrorWrapper> map = new LinkedHashMap<>();
+        for (AnnotationMirror annotationMirror : element.getAnnotationMirrors()) {
+            if (map.put(
+                            annotationMirror.getAnnotationType().toString(),
+                            new AnnotationMirrorWrapper(annotationMirror, ctx))
+                    != null) {
+                // I think we would need a repeat wrapper annotation for this...
+                throw Exceptions.unexpected();
+            }
+        }
+        return map;
     }
 
     public Optional<AnnotationMirrorWrapper> findAnnotation(Element element, String annotationType) {
