@@ -444,5 +444,30 @@
                 </plugins>
             </build>
         </profile>
+        <profile>
+            <id>profile-compiler</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-compile</id>
+                                <configuration>
+                                    <fork>true</fork>
+                                    <compilerArgs>
+                                        <!-- ASYNC_PROFILER=/.../lib/libasyncProfiler.so -->
+                                        <arg>-J-agentpath:${env.ASYNC_PROFILER}=start,event=cpu,file=target/compilation-flamegraph.html</arg>
+                                        <arg>-J-XX:+UnlockDiagnosticVMOptions</arg>
+                                        <arg>-J-XX:+DebugNonSafepoints</arg>
+                                    </compilerArgs>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
     </profiles>
 </project>
