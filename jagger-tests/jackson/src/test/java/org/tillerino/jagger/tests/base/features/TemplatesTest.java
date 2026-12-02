@@ -1,9 +1,14 @@
 package org.tillerino.jagger.tests.base.features;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.tillerino.jagger.tests.CodeAssertions.assertThatImpl;
 
 import com.github.javaparser.ast.nodeTypes.NodeWithSimpleName;
+import com.github.javaparser.utils.CodeGenerationUtils;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.tillerino.jagger.tests.CodeAssertions.CompileUnitAssert;
@@ -64,6 +69,17 @@ class TemplatesTest extends ReferenceTest {
                 .methods()
                 .extracting(NodeWithSimpleName::getNameAsString)
                 .containsExactly("writeAnEnumList", "writeAnEnum", "readAnEnum");
+    }
+
+    @Test
+    void generatedClassesAreNotProcessedAgain() throws Exception {
+        Path annotations = CodeGenerationUtils.mavenModuleRoot(TemplatesTest.class)
+                .resolve("target/generated-sources/annotations");
+        try (Stream<Path> paths = Files.walk(annotations)) {
+            assertThat(paths.map(path -> path.getFileName().toString()))
+                    .as("classes generated from generated classes")
+                    .noneMatch(fileName -> fileName.endsWith("ImplImpl.java"));
+        }
     }
 
     @Nested

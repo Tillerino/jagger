@@ -10,7 +10,10 @@ import java.io.Writer;
 import java.util.*;
 import java.util.ServiceLoader.Provider;
 import java.util.stream.Collectors;
-import javax.annotation.processing.*;
+import javax.annotation.processing.AbstractProcessor;
+import javax.annotation.processing.ProcessingEnvironment;
+import javax.annotation.processing.Processor;
+import javax.annotation.processing.RoundEnvironment;
 import javax.lang.model.SourceVersion;
 import javax.lang.model.element.*;
 import javax.lang.model.util.ElementFilter;
@@ -122,7 +125,8 @@ public class JaggerProcessor extends AbstractProcessor {
 
     private void collectPrototypelessBlueprints(RoundEnvironment roundEnv) {
         roundEnv.getElementsAnnotatedWith(JsonConfig.class).forEach(element -> {
-            if (!(element instanceof TypeElement type)) {
+            if (!(element instanceof TypeElement type)
+                    || generatedClasses.contains(type.getQualifiedName().toString())) {
                 return;
             }
             try {
@@ -139,6 +143,9 @@ public class JaggerProcessor extends AbstractProcessor {
                 .map(el -> (TypeElement) el.getEnclosingElement())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         for (TypeElement type : types) {
+            if (generatedClasses.contains(type.getQualifiedName().toString())) {
+                continue;
+            }
             try {
                 ctx.blueprint(EhType.from(type, ctx));
             } catch (Exception e) {
@@ -150,6 +157,9 @@ public class JaggerProcessor extends AbstractProcessor {
     private void runBlueprintConfigurators(RoundEnvironment roundEnv) {
         Set<? extends Element> allElements = elementsAnnotatedWith(roundEnv, ctx.blueprintConfigurators.keySet());
         for (TypeElement type : ElementFilter.typesIn(allElements)) {
+            if (generatedClasses.contains(type.getQualifiedName().toString())) {
+                continue;
+            }
             for (AnnotationMirror annotationMirror : type.getAnnotationMirrors()) {
                 BlueprintConfigurator configurator = ctx.blueprintConfigurators.get(
                         annotationMirror.getAnnotationType().toString());
@@ -177,7 +187,8 @@ public class JaggerProcessor extends AbstractProcessor {
         record SortedBlueprint(JaggerBlueprint blueprint, boolean hasAutoTemplates, String qualifiedName) {}
         ArrayList<SortedBlueprint> blueprintsSorted = new ArrayList<>();
         for (JaggerBlueprint blueprint : ctx.blueprints.values()) {
-            if (ctx.classesCompiledByUs.contains(blueprint.typeElement)) {
+            if (ctx.classesCompiledByUs.contains(blueprint.typeElement)
+                    && generatedClasses.add(blueprint.generatedClassName())) {
                 blueprintsSorted.add(new SortedBlueprint(
                         blueprint,
                         Templates.hasAutoTemplates(blueprint),
@@ -190,9 +201,6 @@ public class JaggerProcessor extends AbstractProcessor {
         List<GeneratedClass> toBeWritten = new ArrayList<>();
         for (SortedBlueprint s : blueprintsSorted) {
             JaggerBlueprint blueprint = s.blueprint;
-            if (!generatedClasses.add(blueprint.generatedClassName())) {
-                continue;
-            }
             if (CodeGeneration.shouldImplement(blueprint.config)
                     && blueprint.prototypes.stream().anyMatch(p -> p.kind().isGenerated())) {
                 try {
