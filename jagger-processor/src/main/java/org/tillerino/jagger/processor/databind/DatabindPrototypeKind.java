@@ -3,7 +3,6 @@ package org.tillerino.jagger.processor.databind;
 import com.palantir.javapoet.CodeBlock;
 import java.util.List;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
-import org.tillerino.jagger.processor.databind.DatabindPrototypeDetector.Direction;
 import org.tillerino.jagger.processor.databind.impl.*;
 import org.tillerino.jagger.processor.ext.PrototypeKind.TemplatablePrototypeKind;
 import org.tillerino.jagger.processor.util.EhType;
@@ -51,5 +50,11 @@ public record DatabindPrototypeKind(
             case DatabindPrototypeDetector.JAGGER_WRITER -> new JaggerWriterGenerator(context).build();
             default -> throw new ContextedRuntimeException("Unknown output type: " + types().get(1));
         };
+    }
+
+    public enum Direction {
+        INPUT,
+        OUTPUT,
+        ;
     }
 }

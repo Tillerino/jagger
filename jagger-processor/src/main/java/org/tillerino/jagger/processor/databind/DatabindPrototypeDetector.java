@@ -115,7 +115,7 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
                     m,
                     ctx,
                     (externalType, externalParameter, otherParameters) -> new DatabindPrototypeKind(
-                            Direction.INPUT,
+                            DatabindPrototypeKind.Direction.INPUT,
                             List.of(m.returnType(), externalType),
                             otherParameters,
                             deserializationContext));
@@ -139,17 +139,11 @@ public class DatabindPrototypeDetector implements PrototypeDetector {
                     m,
                     ctx,
                     (externalType, externalParameter, otherParameters) -> new DatabindPrototypeKind(
-                            Direction.OUTPUT,
+                            DatabindPrototypeKind.Direction.OUTPUT,
                             List.of(otherParameters.get(0).type(), externalType),
                             otherParameters.subList(1, otherParameters.size()),
                             serializationContext));
         }
         return Optional.empty();
-    }
-
-    enum Direction {
-        INPUT,
-        OUTPUT,
-        ;
     }
 }
