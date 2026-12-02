@@ -1,9 +1,10 @@
-package org.tillerino.jagger.processor.databind;
+package org.tillerino.jagger.processor.databind.impl;
 
 import java.util.List;
 import javax.lang.model.type.TypeKind;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.config.AnyConfig;
+import org.tillerino.jagger.processor.databind.AbstractWriterGenerator;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
@@ -108,7 +109,7 @@ public class Fastjson2WriterGenerator extends AbstractWriterGenerator<Fastjson2W
     }
 
     @Override
-    boolean needsToWriteComma() {
+    protected boolean needsToWriteComma() {
         return true;
     }
 

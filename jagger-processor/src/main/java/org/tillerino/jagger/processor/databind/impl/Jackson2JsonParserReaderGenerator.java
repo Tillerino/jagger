@@ -1,36 +1,38 @@
-package org.tillerino.jagger.processor.databind;
+package org.tillerino.jagger.processor.databind.impl;
 
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.palantir.javapoet.ClassName;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
-import org.tillerino.jagger.helpers.JakartaJsonParserHelper;
+import org.tillerino.jagger.helpers.Jackson2JsonParserReaderHelper;
+import org.tillerino.jagger.processor.databind.AbstractReaderGenerator;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.EhType;
+import org.tillerino.jagger.processor.util.Expr.TypedVariable;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
-public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJsonParserGenerator> {
+public class Jackson2JsonParserReaderGenerator extends AbstractReaderGenerator<Jackson2JsonParserReaderGenerator> {
     private final InstantiatedVariable parserVariable;
 
-    public JakartaJsonParserGenerator(CodeGeneratorContext generatorContext) {
+    public Jackson2JsonParserReaderGenerator(CodeGeneratorContext generatorContext) {
         super(generatorContext);
         parserVariable = prototype.method().parameterOfType(kind.types().get(1));
     }
 
-    public JakartaJsonParserGenerator(JakartaJsonParserGenerator parent, Props props) {
+    public Jackson2JsonParserReaderGenerator(Jackson2JsonParserReaderGenerator parent, Props props) {
         super(parent, props);
         this.parserVariable = parent.parserVariable;
     }
 
     @Override
     protected Code stringCaseCondition() {
-        return c("$C.currentEvent() == $L", parserVariable, token("VALUE_STRING"));
+        return c("$C.currentToken() == $L", parserVariable, token("VALUE_STRING"));
     }
 
     @Override
     protected Code numberCaseCondition() {
-        return c("$C.currentEvent() == VALUE_NUMBER", parserVariable);
+        return c("$C.currentToken().isNumeric()", parserVariable);
     }
 
     @Override
@@ -47,17 +49,17 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
 
     @Override
     protected Code booleanCaseCondition() {
-        return c("$C.currentEvent() == VALUE_TRUE || $C.currentEvent() == VALUE_FALSE", parserVariable, parserVariable);
+        return c("$C.currentToken().isBoolean()", parserVariable);
     }
 
     @Override
     protected Code memberCaseCondition() {
-        return c("$C.currentEvent() == $L", parserVariable, token("KEY_NAME"));
+        return c("$C.currentToken() == $L", parserVariable, token("FIELD_NAME"));
     }
 
     @Override
     protected void initializeParser() {
-        beginControlFlow("if ($C.currentEvent() == null)", parserVariable);
+        beginControlFlow("if (!$C.hasCurrentToken())", parserVariable);
         advance();
         endControlFlow();
     }
@@ -70,24 +72,24 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
 
     @Override
     protected void readPrimitive(EhType type) {
-        Code method =
+        String readMethod =
                 switch (type.kind()) {
-                    case BOOLEAN -> c("$C.currentEvent() == VALUE_TRUE", parserVariable);
-                    case BYTE -> c("(byte) $C.getInt()", parserVariable);
-                    case SHORT -> c("(short) $C.getInt()", parserVariable);
-                    case INT -> c("$C.getInt()", parserVariable);
-                    case LONG -> c("$C.getLong()", parserVariable);
-                    case FLOAT -> c("(float) (($T) $C.getValue()).doubleValue()", jsonNumber(), parserVariable);
-                    case DOUBLE -> c("(($T) $C.getValue()).doubleValue()", jsonNumber(), parserVariable);
+                    case BOOLEAN -> "getBooleanValue";
+                    case BYTE -> "getByteValue";
+                    case SHORT -> "getShortValue";
+                    case INT -> "getIntValue";
+                    case LONG -> "getLongValue";
+                    case FLOAT -> "getFloatValue";
+                    case DOUBLE -> "getDoubleValue";
                     default -> throw new ContextedRuntimeException(type.kind().toString());
                 };
         if (lhs instanceof LHS.Return) {
-            String tmp = createVariable(null, "tmp").name();
-            addStatement(c("$T $L = $C", type, tmp, method));
+            TypedVariable tmp = createVariable(type, "tmp");
+            addStatement("$T $C = $C.$L()", type, tmp, parserVariable, readMethod);
             advance();
-            addStatement("return $L", tmp);
+            addStatement("return $C", tmp);
         } else {
-            addStatement(lhs.assign(method));
+            addStatement(lhs.assign("$C.$L()", parserVariable, readMethod));
             advance();
         }
     }
@@ -102,7 +104,7 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
         if (lhs instanceof LHS.Return) {
             String tmp = createVariable(null, "tmp").name();
             addStatement(
-                    "$T $L = $C.getString()$L",
+                    "$T $L = $C.getText()$L",
                     stringKind == StringKind.STRING ? String.class : char[].class,
                     tmp,
                     parserVariable,
@@ -110,33 +112,30 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
             advance();
             addStatement("return $L", tmp);
         } else {
-            addStatement(lhs.assign("$C.getString()$L", parserVariable, conversion));
+            addStatement(lhs.assign("$C.getText()$L", parserVariable, conversion));
             advance();
         }
     }
 
     @Override
     protected void iterateOverFields() {
-        importHelper();
-        // we immediately skip the END_OBJECT token once we encounter it
-        beginControlFlow("while ($C.currentEvent() != $L)", parserVariable, token("END_OBJECT"));
+        beginControlFlow("while ($C.currentToken() != $L)", parserVariable, token("END_OBJECT"));
     }
 
     @Override
     protected void skipValue() {
-        importHelper();
-        addStatement("skip($C)", parserVariable);
+        addStatement("$C.skipChildren()", parserVariable);
         advance();
     }
 
     @Override
     protected void afterObject() {
-        addStatement("$C.next()", parserVariable);
+        addStatement("$C.nextToken()", parserVariable);
     }
 
     @Override
     protected void readMemberNameInIteration(String variableName) {
-        addStatement("String $L = $C.getString()", variableName, parserVariable);
+        addStatement("String $L = $C.currentName()", variableName, parserVariable);
         advance();
     }
 
@@ -159,26 +158,24 @@ public class JakartaJsonParserGenerator extends AbstractReaderGenerator<JakartaJ
     }
 
     @Override
-    protected JakartaJsonParserGenerator nest(Props props) {
-        return new JakartaJsonParserGenerator(this, props);
+    protected Jackson2JsonParserReaderGenerator nest(Props props) {
+        return new Jackson2JsonParserReaderGenerator(this, props);
     }
 
-    private Class<JakartaJsonParserHelper> importHelper() {
-        generatedClass.fileBuilderMods.add(builder -> builder.addStaticImport(JakartaJsonParserHelper.class, "*"));
-        return JakartaJsonParserHelper.class;
-    }
-
-    private ClassName jsonNumber() {
-        return ClassName.get("jakarta.json", "JsonNumber");
+    private Class<Jackson2JsonParserReaderHelper> importHelper() {
+        generatedClass.fileBuilderMods.add(
+                builder -> builder.addStaticImport(Jackson2JsonParserReaderHelper.class, "*"));
+        return Jackson2JsonParserReaderHelper.class;
     }
 
     private String token(String t) {
         generatedClass.fileBuilderMods.add(
-                builder -> builder.addStaticImport(ClassName.get("jakarta.json.stream.JsonParser", "Event"), "*"));
+                builder -> builder.addStaticImport(ClassName.get("com.fasterxml.jackson.core", "JsonToken"), "*"));
         return t;
     }
 
     private void advance() {
-        addStatement("$C.next()", parserVariable);
+        // TODO put this at the end of the line
+        addStatement("$C.nextToken()", parserVariable);
     }
 }

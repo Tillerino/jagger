@@ -1,8 +1,9 @@
-package org.tillerino.jagger.processor.databind;
+package org.tillerino.jagger.processor.databind.impl;
 
 import java.util.List;
 import javax.lang.model.type.TypeKind;
 import org.tillerino.jagger.processor.config.AnyConfig;
+import org.tillerino.jagger.processor.databind.AbstractWriterGenerator;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;

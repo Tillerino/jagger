@@ -478,7 +478,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     protected abstract void endObject();
 
-    boolean needsToWriteComma() {
+    protected boolean needsToWriteComma() {
         return false;
     }
 
@@ -488,16 +488,16 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
 
     protected abstract SELF nest(EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config);
 
-    Code base64Encode(Code code) {
+    protected Code base64Encode(Code code) {
         return c("$T.getEncoder().encodeToString($C)", Base64.class, code);
     }
 
-    Code charArrayToString(Code code) {
+    protected Code charArrayToString(Code code) {
         return c("new $T($C)", String.class, code);
     }
 
     /** Left-hand side of the serialization process. */
-    protected sealed interface LHS {
+    public sealed interface LHS {
 
         record Return() implements LHS {}
 
@@ -521,7 +521,7 @@ public abstract class AbstractWriterGenerator<SELF extends AbstractWriterGenerat
         }
     }
 
-    protected record Features(boolean onlySupportsFiniteNumbers) {}
+    public record Features(boolean onlySupportsFiniteNumbers) {}
 
     protected sealed interface WrittenType {
         record Delegated(Delegatee delegatee) implements WrittenType {}

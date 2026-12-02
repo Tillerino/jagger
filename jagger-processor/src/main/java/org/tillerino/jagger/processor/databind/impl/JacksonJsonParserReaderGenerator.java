@@ -1,10 +1,11 @@
-package org.tillerino.jagger.processor.databind;
+package org.tillerino.jagger.processor.databind.impl;
 
 import static org.tillerino.jagger.processor.util.Code.c;
 
 import com.palantir.javapoet.ClassName;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.helpers.JacksonJsonParserReaderHelper;
+import org.tillerino.jagger.processor.databind.AbstractReaderGenerator;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.EhType;

@@ -66,7 +66,7 @@ public abstract class AbstractReaderGenerator<SELF extends AbstractReaderGenerat
 
     protected AtomicReference<Optional<TypedVariable>> alreadyOpen;
 
-    AbstractReaderGenerator(CodeGeneratorContext generatorContext) {
+    protected AbstractReaderGenerator(CodeGeneratorContext generatorContext) {
         super(generatorContext, generatorContext.prototype().returnType());
         lhs = new LHS.Return(generatorContext.prototype().returnType());
         exhaust = true;

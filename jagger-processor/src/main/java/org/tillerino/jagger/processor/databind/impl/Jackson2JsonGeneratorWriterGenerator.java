@@ -1,30 +1,28 @@
-package org.tillerino.jagger.processor.databind;
+package org.tillerino.jagger.processor.databind.impl;
 
-import static org.tillerino.jagger.processor.util.Code.c;
-
-import jakarta.annotation.Nonnull;
 import java.util.List;
 import javax.lang.model.type.TypeKind;
 import org.tillerino.jagger.processor.config.AnyConfig;
+import org.tillerino.jagger.processor.databind.AbstractWriterGenerator;
 import org.tillerino.jagger.processor.databind.AbstractWriterGenerator.LHS.Member;
 import org.tillerino.jagger.processor.ext.PrototypeKind.CodeGeneratorContext;
 import org.tillerino.jagger.processor.features.Delegation.Delegatee;
-import org.tillerino.jagger.processor.util.Code;
 import org.tillerino.jagger.processor.util.EhType;
 import org.tillerino.jagger.processor.util.EhType.PrimitiveEhType;
 import org.tillerino.jagger.processor.util.InstantiatedVariable;
 
-public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<JakartaJsonGeneratorGenerator> {
+public class Jackson2JsonGeneratorWriterGenerator
+        extends AbstractWriterGenerator<Jackson2JsonGeneratorWriterGenerator> {
     private final InstantiatedVariable generatorVariable;
 
-    public JakartaJsonGeneratorGenerator(CodeGeneratorContext generatorContext) {
+    public Jackson2JsonGeneratorWriterGenerator(CodeGeneratorContext generatorContext) {
         super(generatorContext);
         this.generatorVariable = prototype.method().parameterOfType(kind.types().get(1));
     }
 
-    public JakartaJsonGeneratorGenerator(
+    protected Jackson2JsonGeneratorWriterGenerator(
             EhType type,
-            @Nonnull JakartaJsonGeneratorGenerator parent,
+            Jackson2JsonGeneratorWriterGenerator parent,
             LHS lhs,
             RHS rhs,
             String potentialVariableName,
@@ -34,14 +32,9 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
     }
 
     @Override
-    protected Features features() {
-        return new Features(true);
-    }
-
-    @Override
     protected void writeNull() {
         if (lhs instanceof Member f) {
-            addStatement("$C.writeNull($C)", generatorVariable, f);
+            addStatement("$C.writeNullField($C)", generatorVariable, f);
         } else {
             addStatement("$C.writeNull()", generatorVariable);
         }
@@ -49,11 +42,17 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
 
     @Override
     protected void writeString(StringKind stringKind) {
-        Code string = stringKind == StringKind.STRING ? rhs : charArrayToString(rhs);
         if (lhs instanceof Member f) {
-            addStatement(c("$C.write($C, $C)", generatorVariable, f, string));
-        } else {
-            addStatement(c("$C.write($C)", generatorVariable, string));
+            if (stringKind == StringKind.STRING) {
+                addStatement("$C.writeStringField($C, $C)", generatorVariable, f, rhs);
+                return;
+            } else {
+                addStatement("$C.writeFieldName($C)", generatorVariable, f);
+            }
+        }
+        switch (stringKind) {
+            case STRING -> addStatement("$C.writeString($C)", generatorVariable, rhs);
+            case CHAR_ARRAY -> addStatement("$C.writeString($C, 0, $C.length)", generatorVariable, rhs, rhs);
         }
     }
 
@@ -61,13 +60,13 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
     protected void writeBinary(BinaryKind binaryKind) {
         addFieldNameIfRequired();
         switch (binaryKind) {
-            case BYTE_ARRAY -> addStatement(c("$C.write($C)", generatorVariable, base64Encode(rhs)));
+            case BYTE_ARRAY -> addStatement("$C.writeBinary($C)", generatorVariable, rhs);
         }
     }
 
     private boolean addFieldNameIfRequired() {
         if (lhs instanceof Member f) {
-            addStatement("$C.writeKey($C)", generatorVariable, f);
+            addStatement("$C.writeFieldName($C)", generatorVariable, f);
             return true;
         }
         return false;
@@ -75,11 +74,22 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
 
     @Override
     protected void writePrimitive(PrimitiveEhType type) {
-        Code value = type.kind() == TypeKind.CHAR ? c("String.valueOf($C)", rhs) : rhs;
         if (lhs instanceof Member f) {
-            addStatement(c("$C.write($C, $C)", generatorVariable, f, value));
+            if (type.kind() == TypeKind.BOOLEAN) {
+                addStatement("$C.writeBooleanField($C, $C)", generatorVariable, f, rhs);
+            } else if (type.kind() == TypeKind.CHAR) {
+                addStatement("$C.writeStringField($C, String.valueOf($C))", generatorVariable, f, rhs);
+            } else {
+                addStatement("$C.writeNumberField($C, $C)", generatorVariable, f, rhs);
+            }
         } else {
-            addStatement(c("$C.write($C)", generatorVariable, value));
+            if (type.kind() == TypeKind.BOOLEAN) {
+                addStatement("$C.writeBoolean($C)", generatorVariable, rhs);
+            } else if (type.kind() == TypeKind.CHAR) {
+                addStatement("$C.writeString(String.valueOf($C))", generatorVariable, rhs);
+            } else {
+                addStatement("$C.writeNumber($C)", generatorVariable, rhs);
+            }
         }
     }
 
@@ -91,7 +101,7 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
 
     @Override
     protected void endArray() {
-        addStatement("$C.writeEnd()", generatorVariable);
+        addStatement("$C.writeEndArray()", generatorVariable);
     }
 
     @Override
@@ -102,7 +112,7 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
 
     @Override
     protected void endObject() {
-        addStatement("$C.writeEnd()", generatorVariable);
+        addStatement("$C.writeEndObject()", generatorVariable);
     }
 
     @Override
@@ -112,8 +122,8 @@ public class JakartaJsonGeneratorGenerator extends AbstractWriterGenerator<Jakar
     }
 
     @Override
-    protected JakartaJsonGeneratorGenerator nest(
+    protected Jackson2JsonGeneratorWriterGenerator nest(
             EhType type, LHS lhs, String potentialVariableName, RHS rhs, AnyConfig config) {
-        return new JakartaJsonGeneratorGenerator(type, this, lhs, rhs, potentialVariableName, config);
+        return new Jackson2JsonGeneratorWriterGenerator(type, this, lhs, rhs, potentialVariableName, config);
     }
 }
