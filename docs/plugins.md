@@ -20,7 +20,7 @@ plugin's fully qualified class name.
 The easiest way to do this is with Google's `@AutoService` annotation, which generates the service file at compile time:
 
 ```java
-// ../jagger-tests/custom-plugins/src/main/java/org/tillerino/jagger/tests/plugins/DeepClonePlugin.java#L35-L36
+// ../jagger-tests/custom-plugins/src/main/java/org/tillerino/jagger/tests/plugins/DeepClonePlugin.java#L34-L35
 
 @AutoService(JaggerPlugin.class)
 public class DeepClonePlugin implements JaggerPlugin {

@@ -156,10 +156,23 @@ public final class AnyConfig {
      * Uses are appended during merging of configuration. So when we search them, we do it in reverse to make sure that
      * the latest gets prio.
      */
-    public List<JaggerBlueprint> reversedUses() {
-        List<JaggerBlueprint> reversedUses = new ArrayList<>(uses.get());
-        Collections.reverse(reversedUses);
-        return reversedUses;
+    public Iterable<JaggerBlueprint> reversedUses() {
+        // from Java 21, there is a nice .reversed() method on lists.
+        List<JaggerBlueprint> usesForward = uses.get();
+
+        return () -> new Iterator<>() {
+            final ListIterator<JaggerBlueprint> forwardIterator = usesForward.listIterator(usesForward.size());
+
+            @Override
+            public boolean hasNext() {
+                return forwardIterator.hasPrevious();
+            }
+
+            @Override
+            public JaggerBlueprint next() {
+                return forwardIterator.previous();
+            }
+        };
     }
 
     public AnyConfig merge(AnyConfig weaker) {
@@ -185,17 +198,15 @@ public final class AnyConfig {
     }
 
     public <T> ResolvedProperty<T> resolveProperty(ConfigProperty<T> prop) {
-        Optional<InstantiatedProperty<T>> value = Optional.empty();
+        InstantiatedProperty<T> value = null;
         for (InstantiatedProperty<?> p : properties) {
-            // properties are sorted from stronges to weakest
+            // properties are sorted from strongest to weakest
             if (p.property() == prop) {
                 InstantiatedProperty<T> weaker = (InstantiatedProperty<T>) p;
-                value = value.map(stronger -> prop.merger.merge(stronger, weaker))
-                        .or(() -> Optional.of(weaker));
+                value = value != null ? prop.merger.merge(value, weaker) : weaker;
             }
         }
-        return value.map(inst -> new ResolvedProperty<>(inst.value(), inst.sourceLocation()))
-                .orElseGet(() -> new ResolvedProperty<>(prop.defaultValue, null));
+        return value != null ? new ResolvedProperty<>(value.value(), value.sourceLocation()) : prop.defaultResolved;
     }
 
     public record ResolvedProperty<T>(T value, @Nullable String location) {}
@@ -205,15 +216,16 @@ public final class AnyConfig {
 
         List<JaggerBlueprint> get() {
             if (uses == null) {
+                // Order relevant -> LinkedHashSet
                 Set<JaggerBlueprint> acc = new LinkedHashSet<>();
-                LinkedHashSet<UsesHolder> visited = new LinkedHashSet<>();
+                Set<UsesHolder> visited = new HashSet<>();
                 visited.add(this);
-                resolveProperty(USES).value().forEach(use -> {
+                for (TypeElement use : resolveProperty(USES).value()) {
                     JaggerBlueprint blueprint = ctx.blueprint(EhType.from(use, ctx));
                     acc.add(blueprint);
                     blueprint.config.uses.putUses(acc, visited);
-                });
-                uses = acc.stream().toList();
+                }
+                uses = List.copyOf(acc);
             }
             return uses;
         }
@@ -222,11 +234,11 @@ public final class AnyConfig {
             if (!visited.add(this)) {
                 return;
             }
-            resolveProperty(USES).value().forEach(use -> {
+            for (TypeElement use : resolveProperty(USES).value()) {
                 JaggerBlueprint blueprint = ctx.blueprint(EhType.from(use, ctx));
                 acc.add(blueprint);
                 blueprint.config.uses.putUses(acc, visited);
-            });
+            }
         }
     }
 }

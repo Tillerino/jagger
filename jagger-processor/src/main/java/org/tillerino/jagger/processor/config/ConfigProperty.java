@@ -7,6 +7,7 @@ import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import javax.lang.model.element.Element;
 import org.tillerino.jagger.processor.JaggerContext;
+import org.tillerino.jagger.processor.config.AnyConfig.ResolvedProperty;
 import org.tillerino.jagger.processor.util.Annotations.AnnotationMirrorWrapper;
 import org.tillerino.jagger.processor.util.CollectionUtil;
 
@@ -20,6 +21,7 @@ public final class ConfigProperty<T> {
     public final T defaultValue;
     public final MergeFunction<T> merger;
     public final List<PropagationKind> propagateTo;
+    public final ResolvedProperty<T> defaultResolved;
 
     public ConfigProperty(
             String name,
@@ -32,6 +34,7 @@ public final class ConfigProperty<T> {
         this.defaultValue = defaultValue;
         this.merger = merger;
         this.propagateTo = propagateTo;
+        this.defaultResolved = new ResolvedProperty<>(defaultValue, null);
     }
 
     public static <T> ConfigProperty<T> createConfigProperty(

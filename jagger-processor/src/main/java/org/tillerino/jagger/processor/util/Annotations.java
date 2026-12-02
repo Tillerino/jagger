@@ -81,6 +81,9 @@ public class Annotations {
                     new GetAnnotationValues<List<AnnotationValueWrapper>, Void>("array") {
                         @Override
                         public List<AnnotationValueWrapper> visitArray(List<? extends AnnotationValue> vals, Void o) {
+                            if (vals.isEmpty()) {
+                                return List.of();
+                            }
                             return vals.stream()
                                     .map(v -> new AnnotationValueWrapper(v, ctx))
                                     .toList();

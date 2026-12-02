@@ -1,5 +1,6 @@
 package org.tillerino.jagger.processor.config;
 
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.tillerino.jagger.annotations.JsonConfig.DelegateeMode;
 import org.tillerino.jagger.annotations.JsonConfig.ImplementationMode;
@@ -20,10 +21,12 @@ public class JaggerAnnotations {
                 JSON_CONFIG,
                 ann -> ann.method("uses", true)
                         .map(AnnotationValueWrapper::asArray)
-                        .map(classNames -> classNames.stream()
-                                .map(className -> ctx.elements.getTypeElement(
-                                        className.asType().typeMirror().toString()))
-                                .collect(Collectors.toUnmodifiableSet())));
+                        .map(classNames -> classNames.isEmpty()
+                                ? Set.of()
+                                : classNames.stream()
+                                        .map(className -> ctx.elements.getTypeElement(
+                                                className.asType().typeMirror().toString()))
+                                        .collect(Collectors.toUnmodifiableSet())));
 
         ctx.configProperties.addConfigAnnotation(
                 UnknownProperties.UNKNOWN_PROPERTIES,
@@ -38,20 +41,24 @@ public class JaggerAnnotations {
                 JSON_CONFIG,
                 ann -> ann.method("onGeneratedClass", false)
                         .map(AnnotationValueWrapper::asArray)
-                        .map(arr -> arr.stream()
-                                .map(classValue -> ctx.elements.getTypeElement(
-                                        classValue.asType().typeMirror().toString()))
-                                .collect(ConfigProperty.toUnmodifiableSet())));
+                        .map(arr -> arr.isEmpty()
+                                ? Set.of()
+                                : arr.stream()
+                                        .map(classValue -> ctx.elements.getTypeElement(
+                                                classValue.asType().typeMirror().toString()))
+                                        .collect(ConfigProperty.toUnmodifiableSet())));
 
         ctx.configProperties.addConfigAnnotation(
                 CodeGeneration.ON_GENERATED_CONSTRUCTOR,
                 JSON_CONFIG,
                 ann -> ann.method("onGeneratedConstructors", false)
                         .map(AnnotationValueWrapper::asArray)
-                        .map(arr -> arr.stream()
-                                .map(classValue -> ctx.elements.getTypeElement(
-                                        classValue.asType().typeMirror().toString()))
-                                .collect(ConfigProperty.toUnmodifiableSet())));
+                        .map(arr -> arr.isEmpty()
+                                ? Set.of()
+                                : arr.stream()
+                                        .map(classValue -> ctx.elements.getTypeElement(
+                                                classValue.asType().typeMirror().toString()))
+                                        .collect(ConfigProperty.toUnmodifiableSet())));
 
         ctx.configProperties.addConfigAnnotation(
                 CodeGeneration.ADD_GENERATED_ANNOTATION_TO_CLASS,
