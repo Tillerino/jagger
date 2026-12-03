@@ -19,6 +19,7 @@ import org.tillerino.jagger.tests.base.features.TemplatesSerde.ForeignAutoSerde.
 import org.tillerino.jagger.tests.base.features.TemplatesSerde.ForeignAutoSerde.TriggersAutoTemplatesSerde;
 import org.tillerino.jagger.tests.base.features.TemplatesSerde.MultipleTemplateAnnotationsAndOneCustom;
 import org.tillerino.jagger.tests.base.features.TemplatesSerde.TemplatedSerde;
+import org.tillerino.jagger.tests.base.features.TemplatesSerde.TemplatedTypesWithIdenticalSimpleNames;
 import org.tillerino.jagger.tests.base.features.TemplatesSerde.UsesAutoTemplatesForGenericContainers;
 import org.tillerino.jagger.tests.model.AnEnum;
 import org.tillerino.jagger.tests.model.ScalarFieldsRecord;
@@ -69,6 +70,15 @@ class TemplatesTest extends ReferenceTest {
                 .methods()
                 .extracting(NodeWithSimpleName::getNameAsString)
                 .containsExactly("writeAnEnumList", "writeAnEnum", "readAnEnum");
+    }
+
+    @Test
+    void typesWithIdenticalSimpleNamesGetDistinctMethodNames() throws Exception {
+        CompileUnitAssert assertThat = assertThatImpl(TemplatedTypesWithIdenticalSimpleNames.class);
+        assertThat
+                .methods()
+                .extracting(NodeWithSimpleName::getNameAsString)
+                .containsExactly("readSameName", "writeSameName", "readSameName2", "writeSameName2");
     }
 
     @Test

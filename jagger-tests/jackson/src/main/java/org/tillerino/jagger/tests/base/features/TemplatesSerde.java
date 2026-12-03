@@ -10,6 +10,8 @@ import org.tillerino.jagger.tests.base.features.GenericsSerde.GenericOutputSerde
 import org.tillerino.jagger.tests.model.AnEnum;
 import org.tillerino.jagger.tests.model.ScalarFieldsRecord;
 import org.tillerino.jagger.tests.model.features.TemplatesModel.HasAnEnumArrayProperty;
+import org.tillerino.jagger.tests.model.features.TemplatesModel.NamespaceA;
+import org.tillerino.jagger.tests.model.features.TemplatesModel.NamespaceB;
 import org.tillerino.jagger.tests.model.features.TemplatesModel.SimpleRecord;
 import tools.jackson.core.JsonGenerator;
 import tools.jackson.core.JsonParser;
@@ -40,6 +42,11 @@ public interface TemplatesSerde {
         @JsonOutput
         void writeAnEnumList(List<AnEnum> anEnums, JsonGenerator gen) throws Exception;
     }
+
+    @JaggerTemplate(
+            templates = {GenericInputSerde.class, GenericOutputSerde.class},
+            types = {NamespaceA.SameName.class, NamespaceB.SameName.class})
+    interface TemplatedTypesWithIdenticalSimpleNames {}
 
     @JaggerTemplate(
             templates = {GenericInputSerde.class, GenericOutputSerde.class},

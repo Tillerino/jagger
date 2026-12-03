@@ -29,7 +29,7 @@ interface GenericOutputSerde<U> {
 
 Annotating your blueprint with
 ```java
-// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L18-L20
+// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L20-L22
 
 @JaggerTemplate(
         templates = {GenericInputSerde.class, GenericOutputSerde.class},
@@ -58,7 +58,7 @@ public void writeAnEnum(AnEnum obj, JsonGenerator gen) throws Exception {
 
 The generated methods behave exactly as if they were fully specified. In this blueprint:
 ```java
-// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L18-L24
+// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L20-L26
 
 @JaggerTemplate(
         templates = {GenericInputSerde.class, GenericOutputSerde.class},
@@ -84,7 +84,7 @@ public void writeArrayOfAnEnum(AnEnum[] obj, JsonGenerator gen) throws Exception
 Instead of specifying types manually, you can use `auto = true` to automatically instantiate templates when needed.
 
 ```java
-// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L44-L48
+// ../jagger-tests/jackson/src/main/java/org/tillerino/jagger/tests/base/features/TemplatesSerde.java#L51-L55
 
 @JaggerTemplate(
         templates = {GenericInputSerde.class, GenericOutputSerde.class},

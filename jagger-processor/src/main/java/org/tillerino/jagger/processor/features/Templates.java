@@ -2,6 +2,7 @@ package org.tillerino.jagger.processor.features;
 
 import com.google.auto.service.AutoService;
 import java.util.*;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.exception.ContextedRuntimeException;
 import org.tillerino.jagger.processor.JaggerBlueprint;
@@ -83,13 +84,15 @@ public class Templates implements JaggerPlugin {
                 blueprint.config.resolveProperty(TEMPLATES).value()) {
             for (List<EhType> typeList : templateAnnotation.types()) {
                 for (Template template : templateAnnotation.templates()) {
-                    addPrototype(blueprint, template, typeList);
+                    Trigger trigger = new Trigger(blueprint.typeElement);
+                    blueprint.prototypes.add(instantiatePrototype(blueprint, template, typeList, trigger));
                 }
             }
         }
     }
 
-    private static void addPrototype(JaggerBlueprint blueprint, Template template, List<EhType> typeList) {
+    private static JaggerPrototype instantiatePrototype(
+            JaggerBlueprint blueprint, Template template, List<EhType> typeList, Trigger trigger) {
         if (template.typeVars.size() != typeList.size()) {
             throw new ContextedRuntimeException("Mismatched number of type variables")
                     .addContextValue("template method name", template.method.name())
@@ -102,15 +105,19 @@ public class Templates implements JaggerPlugin {
                 .ctx
                 .generics
                 .applyTypeBindings(template.method, CollectionUtil.mapLists(template.typeVars, typeList))
-                .withName(prototypeKind.defaultMethodName());
+                .withName(uniqueMethodName(blueprint, prototypeKind.defaultMethodName()));
 
-        blueprint.prototypes.add(JaggerPrototype.of(
-                blueprint,
-                instantiatedMethod,
-                prototypeKind,
-                blueprint.ctx,
-                false,
-                new Trigger(blueprint.typeElement)));
+        return JaggerPrototype.of(blueprint, instantiatedMethod, prototypeKind, blueprint.ctx, false, trigger);
+    }
+
+    private static String uniqueMethodName(JaggerBlueprint blueprint, String name) {
+        Set<String> takenNames =
+                blueprint.prototypes.stream().map(JaggerPrototype::name).collect(Collectors.toSet());
+        String uniqueName = name;
+        for (int suffix = 2; takenNames.contains(uniqueName); suffix++) {
+            uniqueName = name + suffix;
+        }
+        return uniqueName;
     }
 
     public static Optional<JaggerPrototype> delegateToAutoTemplate(
@@ -121,13 +128,9 @@ public class Templates implements JaggerPlugin {
                 Set<TypeVar> freeTypeVars = new LinkedHashSet<>(template.typeVars);
                 if (template.kind.matches(target, new MatchingOptions(ctx, typeBindings, freeTypeVars, true))) {
                     List<EhType> typeList = typeBindings.values().stream().toList();
-                    TemplatablePrototypeKind protoKind = template.kind.withTypesPrefix(typeList);
-                    InstantiatedMethod instantiated = ctx.generics
-                            .applyTypeBindings(template.method, CollectionUtil.mapLists(template.typeVars, typeList))
-                            .withName(protoKind.defaultMethodName());
                     JaggerBlueprint blueprint = autoTemplate.blueprint();
                     JaggerPrototype templatedPototype =
-                            JaggerPrototype.of(blueprint, instantiated, protoKind, ctx, false, caller.trigger());
+                            instantiatePrototype(blueprint, template, typeList, caller.trigger());
                     blueprint.prototypes.add(templatedPototype);
                     return Optional.of(templatedPototype);
                 }
